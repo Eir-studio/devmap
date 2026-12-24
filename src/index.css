@@ -90,3 +90,22 @@ html:not(.dark) .react-flow__minimap {
 .react-flow__attribution {
   display: none !important;
 }
+
+/* CAD canvas cursor & multi-selection bounding box styling */
+.react-flow__pane {
+  cursor: crosshair;
+}
+
+.cad-pan-mode .react-flow__pane {
+  cursor: grab !important;
+}
+
+.cad-pan-mode .react-flow__pane:active {
+  cursor: grabbing !important;
+}
+
+.react-flow__nodesselection-rect {
+  border: 1.5px dashed rgba(99, 102, 241, 0.75) !important;
+  background: rgba(99, 102, 241, 0.06) !important;
+  border-radius: 12px !important;
+}

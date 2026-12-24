@@ -1,0 +1,590 @@
+{
+  "version": "1.0",
+  "aiGuide": "DevMap 项目蓝图文件。AI 可直接读取本文件了解模块依赖与当前进度，并在开发推进时更新节点的 status (todo | in_progress | done | blocked)、勾选 checklist、补充 description 或新增节点/连线。保存后 DevMap 桌面端会自动实时刷新画布。",
+  "project": {
+    "name": "DevMap 可视化开发导航仪",
+    "summary": "基于 Tauri v2 + React + Rust 打造的 Windows 轻量级项目全景导航仪与灵感试错沙盘，天然支持 AI 协同与热监听。",
+    "updatedAt": "2026-12-24T06:25:35.418Z"
+  },
+  "nodes": [
+    {
+      "id": "m6",
+      "position": {
+        "x": 700,
+        "y": 0
+      },
+      "label": "6. V2.0 深度 AI 与代码联动",
+      "description": "探索让软件更懂代码仓库本身，实现项目目录与蓝图双向联动。",
+      "status": "done",
+      "checklist": [
+        {
+          "id": "m6-1",
+          "text": "节点绑定具体代码文件或目录，点击直接打开",
+          "done": true
+        },
+        {
+          "id": "m6-2",
+          "text": "多蓝图标签页切换",
+          "done": true
+        },
+        {
+          "id": "m6-3",
+          "text": "启动时自动恢复上次打开的项目蓝图",
+          "done": true
+        }
+      ],
+      "linkedFiles": [
+        "D:\\Rust软件开发\\devmap\\src\\components\\NodeInspector.tsx",
+        "D:\\Rust软件开发\\devmap\\src\\components\\TabBar.tsx",
+        "D:\\Rust软件开发\\devmap\\src-tauri\\src\\lib.rs"
+      ],
+      "isExperiment": false,
+      "archived": false
+    },
+    {
+      "id": "exp-layout",
+      "position": {
+        "x": 350,
+        "y": 0
+      },
+      "label": "实验想法：一键自动排版 + 分组框",
+      "description": "当项目节点超过 20 个时，尝试引入自动排版算法和模块分组区域。已完成分层拓扑自动排版算法并接入主界面。",
+      "status": "done",
+      "checklist": [
+        {
+          "id": "exp-l1",
+          "text": "调研并实现轻量级有向图自动布局算法",
+          "done": true
+        }
+      ],
+      "linkedFiles": [],
+      "isExperiment": false,
+      "archived": false
+    },
+    {
+      "id": "exp-updater",
+      "position": {
+        "x": 1059,
+        "y": 163
+      },
+      "label": "实验想法：正式版自动检测 GitHub 热更新",
+      "description": "接入 Tauri Updater，让正式版用户打开软件时自动检测 GitHub Releases 新版本并一键热升级。",
+      "status": "todo",
+      "checklist": [
+        {
+          "id": "exp-u1",
+          "text": "配置 Tauri Updater 与 GitHub Releases 签名",
+          "done": false
+        }
+      ],
+      "linkedFiles": [],
+      "isExperiment": true,
+      "archived": true
+    },
+    {
+      "id": "exp-9o7v",
+      "position": {
+        "x": 1050,
+        "y": 0
+      },
+      "label": "界面热更新",
+      "description": "主要是思考能不能实时更新和开发",
+      "status": "done",
+      "checklist": [],
+      "linkedFiles": [],
+      "isExperiment": false,
+      "archived": false
+    },
+    {
+      "id": "group-72gm1k",
+      "position": {
+        "x": 0,
+        "y": 0
+      },
+      "label": "模块组 1",
+      "description": "包含 5 个合并模块，点击「进入子系统内部」可展开编辑。",
+      "status": "done",
+      "checklist": [],
+      "linkedFiles": [],
+      "isExperiment": false,
+      "archived": false,
+      "subGraph": {
+        "nodes": [
+          {
+            "id": "m1",
+            "position": {
+              "x": -466,
+              "y": -17
+            },
+            "label": "1. 需求梳理与三层架构蓝图",
+            "description": "完成两轮需求访谈与减法：敲定独立 Windows 桌面端、Tauri + React + Rust、项目内 JSON 蓝图与 AI 热监听机制。",
+            "status": "done",
+            "checklist": [
+              {
+                "id": "m1-1",
+                "text": "划定 V1.0 MVP 与 V2.0 边界",
+                "done": true
+              },
+              {
+                "id": "m1-2",
+                "text": "拍板技术栈与深色极客风",
+                "done": true
+              },
+              {
+                "id": "m1-3",
+                "text": "输出完整工程蓝图文档",
+                "done": true
+              }
+            ],
+            "linkedFiles": [],
+            "isExperiment": false,
+            "archived": false
+          },
+          {
+            "id": "m2",
+            "position": {
+              "x": -101,
+              "y": -9
+            },
+            "label": "2. V0.1 极简深色画布骨架",
+            "description": "搭好 Tauri + Vite + React Flow 工程骨架，跑通首个独立深色窗口与基础拖拽连线。",
+            "status": "done",
+            "checklist": [
+              {
+                "id": "m2-1",
+                "text": "搭建 Tauri v2 + React 工程",
+                "done": true
+              },
+              {
+                "id": "m2-2",
+                "text": "实现卡片新建、拖动、双击改名与连线",
+                "done": true
+              },
+              {
+                "id": "m2-3",
+                "text": "生成应用图标并首次运行验收",
+                "done": true
+              }
+            ],
+            "linkedFiles": [],
+            "isExperiment": false,
+            "archived": false
+          },
+          {
+            "id": "m3",
+            "position": {
+              "x": 277,
+              "y": -13
+            },
+            "label": "3. V0.2~V0.5 核心协同闭环",
+            "description": "打通 Rust 本地读写、4 种状态与「推荐下一步」高亮、实验分支沙盘、一键复制给 AI 及文件实时热监听。",
+            "status": "done",
+            "checklist": [
+              {
+                "id": "m3-1",
+                "text": "原生文件对话框 + devmap.json 读写与自动保存",
+                "done": true
+              },
+              {
+                "id": "m3-2",
+                "text": "右侧详情抽屉、状态切换与下一步自动高亮",
+                "done": true
+              },
+              {
+                "id": "m3-3",
+                "text": "虚线实验分支：一键拉出、转正与折叠归档",
+                "done": true
+              },
+              {
+                "id": "m3-4",
+                "text": "Rust notify 热监听 + 一键复制提示词给 AI",
+                "done": true
+              }
+            ],
+            "linkedFiles": [],
+            "isExperiment": false,
+            "archived": false
+          },
+          {
+            "id": "m4",
+            "position": {
+              "x": 441,
+              "y": 196
+            },
+            "label": "4. V1.0 打包与 GitHub 开源发布",
+            "description": "补齐最近项目侧边栏、深/浅色切换与 MIT 开源文档，打包 2.04 MB 安装包并发布 v1.0.0 Release。",
+            "status": "done",
+            "checklist": [
+              {
+                "id": "m4-1",
+                "text": "最近打开的项目快捷侧边栏",
+                "done": true
+              },
+              {
+                "id": "m4-2",
+                "text": "深色 / 浅色主题一键切换",
+                "done": true
+              },
+              {
+                "id": "m4-3",
+                "text": "打包 Windows .exe / .msi 安装程序",
+                "done": true
+              },
+              {
+                "id": "m4-4",
+                "text": "推送源码并发布 GitHub v1.0.0 Release",
+                "done": true
+              }
+            ],
+            "linkedFiles": [],
+            "isExperiment": false,
+            "archived": false
+          },
+          {
+            "id": "m5",
+            "position": {
+              "x": 697,
+              "y": 5
+            },
+            "label": "5. V1.1 体验打磨与效率提升",
+            "description": "下一阶段主线：让画布编辑更丝滑，减少手动整理节点的成本。",
+            "status": "done",
+            "checklist": [
+              {
+                "id": "m5-1",
+                "text": "画布一键自动整齐排版（防卡片重叠）",
+                "done": true
+              },
+              {
+                "id": "m5-2",
+                "text": "撤销 / 重做（Ctrl+Z / Ctrl+Y）",
+                "done": true
+              },
+              {
+                "id": "m5-3",
+                "text": "一键导出高清 PNG / Markdown 大纲",
+                "done": true
+              }
+            ],
+            "linkedFiles": [
+              "D:\\Rust软件开发\\devmap\\src\\utils\\autoLayout.ts",
+              "D:\\Rust软件开发\\devmap\\src\\utils\\exportMarkdown.ts",
+              "D:\\Rust软件开发\\devmap\\src\\components\\FlowEdge.tsx"
+            ],
+            "isExperiment": false,
+            "archived": false
+          }
+        ],
+        "edges": [
+          {
+            "id": "e-m1-m2",
+            "source": "m1",
+            "target": "m2",
+            "isExperiment": false
+          },
+          {
+            "id": "e-m2-m3",
+            "source": "m2",
+            "target": "m3",
+            "isExperiment": false
+          },
+          {
+            "id": "e-m3-m4",
+            "source": "m3",
+            "target": "m4",
+            "isExperiment": false
+          },
+          {
+            "id": "e-m4-m5",
+            "source": "m4",
+            "target": "m5",
+            "isExperiment": false
+          }
+        ],
+        "boundaryLinks": [
+          {
+            "direction": "out",
+            "externalNodeId": "m6",
+            "internalNodeId": "m5",
+            "isExperiment": false
+          },
+          {
+            "direction": "out",
+            "externalNodeId": "exp-layout",
+            "internalNodeId": "m5",
+            "isExperiment": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "exp-b71zfj",
+      "position": {
+        "x": 1786,
+        "y": 193
+      },
+      "label": "优化操作逻辑",
+      "description": "现在整体的操作逻辑感觉不够好。但是还没有想好怎么规范标准逻辑，感觉先这样吧。",
+      "status": "in_progress",
+      "checklist": [],
+      "linkedFiles": [],
+      "isExperiment": true,
+      "archived": false
+    },
+    {
+      "id": "group-dilpv0",
+      "position": {
+        "x": 1400,
+        "y": 0
+      },
+      "label": "补充功能添加",
+      "description": "包含 4 个合并模块，点击「进入子系统内部」可展开编辑。",
+      "status": "done",
+      "checklist": [],
+      "linkedFiles": [],
+      "isExperiment": false,
+      "archived": false,
+      "subGraph": {
+        "nodes": [
+          {
+            "id": "node-dydn",
+            "position": {
+              "x": 1400,
+              "y": 0
+            },
+            "label": "多标签页面开发",
+            "description": "做成网页的那种标签页，这样能清楚分类项目",
+            "status": "done",
+            "checklist": [],
+            "linkedFiles": [
+              "D:\\Rust软件开发\\devmap\\src\\components\\TabBar.tsx",
+              "D:\\Rust软件开发\\devmap\\src\\App.tsx"
+            ],
+            "isExperiment": false,
+            "archived": false
+          },
+          {
+            "id": "node-ne8w",
+            "position": {
+              "x": 1750,
+              "y": 0
+            },
+            "label": "细节修改，新建模块创立的逻辑有问题",
+            "description": "已修复新建模块固定出现在 (320,260) 导致长画布中卡片跑出视野外的问题，改为在当前视口可见中心创建并自动防重叠；同步修复动态编号、选中态高亮、安全唯一 ID、实验分支防重叠及键盘删除撤销记录。",
+            "status": "done",
+            "checklist": [
+              {
+                "id": "ne8w-1",
+                "text": "新建模块定位在当前视口可见中心（或选中节点旁）并自动防重叠",
+                "done": true
+              },
+              {
+                "id": "ne8w-2",
+                "text": "按当前画布动态计算模块编号，修复跨标签页固定从 4 开始的问题",
+                "done": true
+              },
+              {
+                "id": "ne8w-3",
+                "text": "同步新节点高亮选中态、避免 ID 碰撞及实验分支重叠",
+                "done": true
+              },
+              {
+                "id": "ne8w-4",
+                "text": "修复键盘 Delete/Backspace 删除节点时的撤销记录与脏状态同步",
+                "done": true
+              }
+            ],
+            "linkedFiles": [
+              "D:\\Rust软件开发\\devmap\\src\\App.tsx"
+            ],
+            "isExperiment": false,
+            "archived": false
+          },
+          {
+            "id": "node-qzqx6m",
+            "position": {
+              "x": 2100,
+              "y": 0
+            },
+            "label": "整体拖拽框选问题",
+            "description": "已实现 CAD 风格双向框选与画布操控：左键空白处拖拽直接框选（左→右蓝色实线全包含，右→左绿色虚线碰触即选），中键/右键/空格+左键平移画布；框选多个模块后可直接整体拖动，并提供多选快捷浮条（批量改状态/删除/Esc取消）。",
+            "status": "done",
+            "checklist": [
+              {
+                "id": "qzqx-1",
+                "text": "左键空白处拖拽实现 CAD 双向框选（左→右蓝框全包含 / 右→左绿框交叉选）",
+                "done": true
+              },
+              {
+                "id": "qzqx-2",
+                "text": "鼠标中键 / 右键 / 空格+左键拖拽平移画布，支持 Shift/Ctrl 追加多选",
+                "done": true
+              },
+              {
+                "id": "qzqx-3",
+                "text": "框选多个模块后支持整体拖动移动、多选状态浮条与批量删除/撤销",
+                "done": true
+              }
+            ],
+            "linkedFiles": [
+              "D:\\Rust软件开发\\devmap\\src\\App.tsx",
+              "D:\\Rust软件开发\\devmap\\src\\index.css"
+            ],
+            "isExperiment": false,
+            "archived": false
+          },
+          {
+            "id": "node-yhy4kr",
+            "position": {
+              "x": 2450,
+              "y": 0
+            },
+            "label": "模块化合并",
+            "description": "已实现 MATLAB Simulink 风格子系统（Subsystem）合并与嵌套钻取：框选多个模块后一键合并为模块组大节点（Ctrl+G），自动接管外部连线并汇总进度；支持进入子系统内部继续编辑（多层嵌套面包屑导航），也支持一键无损拆解还原。",
+            "status": "done",
+            "checklist": [
+              {
+                "id": "yhy4-1",
+                "text": "扩展 devmap.json 节点数据结构支持 subGraph 嵌套子图与边界连线映射",
+                "done": true
+              },
+              {
+                "id": "yhy4-2",
+                "text": "多选浮条与快捷键 Ctrl+G 实现一键合并为模块组大节点（自动重连外部边）",
+                "done": true
+              },
+              {
+                "id": "yhy4-3",
+                "text": "支持进入子系统内部编辑、顶部面包屑逐级返回及状态自动向上汇总",
+                "done": true
+              },
+              {
+                "id": "yhy4-4",
+                "text": "支持一键无损拆解还原（恢复内部节点、内部连线及外部原始连线）",
+                "done": true
+              }
+            ],
+            "linkedFiles": [
+              "D:\\Rust软件开发\\devmap\\src\\types\\devmap.ts",
+              "D:\\Rust软件开发\\devmap\\src\\components\\ModuleNode.tsx",
+              "D:\\Rust软件开发\\devmap\\src\\components\\NodeInspector.tsx",
+              "D:\\Rust软件开发\\devmap\\src\\App.tsx"
+            ],
+            "isExperiment": false,
+            "archived": false
+          }
+        ],
+        "edges": [
+          {
+            "id": "xy-edge__node-dydn-node-ne8w",
+            "source": "node-dydn",
+            "target": "node-ne8w",
+            "isExperiment": false
+          },
+          {
+            "id": "xy-edge__node-ne8w-node-qzqx6m",
+            "source": "node-ne8w",
+            "target": "node-qzqx6m",
+            "isExperiment": false
+          },
+          {
+            "id": "xy-edge__node-qzqx6m-node-yhy4kr",
+            "source": "node-qzqx6m",
+            "target": "node-yhy4kr",
+            "isExperiment": false
+          }
+        ],
+        "boundaryLinks": [
+          {
+            "direction": "in",
+            "externalNodeId": "m6",
+            "internalNodeId": "node-dydn",
+            "isExperiment": false
+          },
+          {
+            "direction": "in",
+            "externalNodeId": "exp-9o7v",
+            "internalNodeId": "node-dydn",
+            "isExperiment": false
+          },
+          {
+            "direction": "out",
+            "externalNodeId": "exp-b71zfj",
+            "internalNodeId": "node-yhy4kr",
+            "isExperiment": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "node-gk04ol",
+      "position": {
+        "x": 1813,
+        "y": -98
+      },
+      "label": "",
+      "description": "",
+      "status": "todo",
+      "checklist": [],
+      "linkedFiles": [],
+      "isExperiment": false,
+      "archived": false
+    }
+  ],
+  "edges": [
+    {
+      "id": "e-m6-exp-updater",
+      "source": "m6",
+      "target": "exp-updater",
+      "isExperiment": true
+    },
+    {
+      "id": "xy-edge__exp-layout-m6",
+      "source": "exp-layout",
+      "target": "m6",
+      "isExperiment": false
+    },
+    {
+      "id": "e-m6-exp-9o7v",
+      "source": "m6",
+      "target": "exp-9o7v",
+      "isExperiment": false
+    },
+    {
+      "id": "e-group-72gm1k-m6",
+      "source": "group-72gm1k",
+      "target": "m6",
+      "isExperiment": false
+    },
+    {
+      "id": "e-group-72gm1k-exp-layout",
+      "source": "group-72gm1k",
+      "target": "exp-layout",
+      "isExperiment": false
+    },
+    {
+      "id": "e-m6-group-dilpv0",
+      "source": "m6",
+      "target": "group-dilpv0",
+      "isExperiment": false
+    },
+    {
+      "id": "e-exp-9o7v-group-dilpv0",
+      "source": "exp-9o7v",
+      "target": "group-dilpv0",
+      "isExperiment": false
+    },
+    {
+      "id": "e-group-dilpv0-exp-b71zfj",
+      "source": "group-dilpv0",
+      "target": "exp-b71zfj",
+      "isExperiment": true
+    },
+    {
+      "id": "xy-edge__group-dilpv0-node-gk04ol",
+      "source": "group-dilpv0",
+      "target": "node-gk04ol",
+      "isExperiment": false
+    }
+  ]
+}

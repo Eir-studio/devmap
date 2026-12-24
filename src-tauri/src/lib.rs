@@ -120,6 +120,67 @@ fn watch_map_file(
 }
 
 #[tauri::command]
+fn write_text_file(path: String, content: String) -> Result<(), String> {
+    let target = PathBuf::from(&path);
+    if let Some(parent) = target.parent() {
+        if !parent.exists() {
+            fs::create_dir_all(parent).map_err(|e| format!("创建目录失败: {}", e))?;
+        }
+    }
+    fs::write(&target, content).map_err(|e| format!("导出文本文件失败: {}", e))
+}
+
+#[tauri::command]
+fn write_binary_file(path: String, data: Vec<u8>) -> Result<(), String> {
+    let target = PathBuf::from(&path);
+    if let Some(parent) = target.parent() {
+        if !parent.exists() {
+            fs::create_dir_all(parent).map_err(|e| format!("创建目录失败: {}", e))?;
+        }
+    }
+    fs::write(&target, data).map_err(|e| format!("导出图片失败: {}", e))
+}
+
+#[tauri::command]
+fn open_local_path(path: String) -> Result<(), String> {
+    let target = PathBuf::from(&path);
+    if !target.exists() {
+        return Err(format!("路径不存在: {}", path));
+    }
+    #[cfg(target_os = "windows")]
+    {
+        std::process::Command::new("explorer")
+            .arg(&target)
+            .spawn()
+            .map_err(|e| format!("打开路径失败: {}", e))?;
+    }
+    Ok(())
+}
+
+#[tauri::command]
+fn reveal_in_explorer(path: String) -> Result<(), String> {
+    let target = PathBuf::from(&path);
+    if !target.exists() {
+        return Err(format!("路径不存在: {}", path));
+    }
+    #[cfg(target_os = "windows")]
+    {
+        if target.is_file() {
+            std::process::Command::new("explorer")
+                .arg(format!("/select,{}", target.to_string_lossy()))
+                .spawn()
+                .map_err(|e| format!("定位文件失败: {}", e))?;
+        } else {
+            std::process::Command::new("explorer")
+                .arg(&target)
+                .spawn()
+                .map_err(|e| format!("打开文件夹失败: {}", e))?;
+        }
+    }
+    Ok(())
+}
+
+#[tauri::command]
 fn unwatch_map_file(state: State<'_, AppState>) -> Result<(), String> {
     let mut guard = state
         .watcher
@@ -140,6 +201,10 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             read_map_file,
             write_map_file,
+            write_text_file,
+            write_binary_file,
+            open_local_path,
+            reveal_in_explorer,
             watch_map_file,
             unwatch_map_file
         ])

@@ -1,4 +1,4 @@
-import { MarkerType, type Edge, type Node } from "@xyflow/react";
+import { type Edge, type Node } from "@xyflow/react";
 
 export type NodeStatus = "todo" | "in_progress" | "done" | "blocked";
 
@@ -8,19 +8,42 @@ export type ChecklistItem = {
   done: boolean;
 };
 
+export type SubGraphBoundaryLink = {
+  direction: "in" | "out";
+  externalNodeId: string;
+  internalNodeId: string;
+  isExperiment?: boolean;
+};
+
+export type PersistedSubGraph = {
+  nodes: PersistedNode[];
+  edges: PersistedEdge[];
+  boundaryLinks?: SubGraphBoundaryLink[];
+};
+
+export type RuntimeSubGraph = {
+  nodes: ModuleFlowNode[];
+  edges: Edge[];
+  boundaryLinks?: SubGraphBoundaryLink[];
+};
+
 export type ModuleNodeData = {
   label: string;
   description: string;
   status: NodeStatus;
   checklist: ChecklistItem[];
+  linkedFiles?: string[];
   isExperiment?: boolean;
   archived?: boolean;
+  subGraph?: RuntimeSubGraph;
   // Runtime-only UI helpers (not persisted)
   isNextStep?: boolean;
   onRename?: (id: string, newLabel: string) => void;
   onDelete?: (id: string) => void;
   onBranchExperiment?: (sourceId: string) => void;
   onCycleStatus?: (id: string) => void;
+  onEnterSubsystem?: (id: string) => void;
+  onUngroupSubsystem?: (id: string) => void;
 };
 
 export type ModuleFlowNode = Node<ModuleNodeData, "module">;
@@ -32,8 +55,10 @@ export type PersistedNode = {
   description: string;
   status: NodeStatus;
   checklist: ChecklistItem[];
+  linkedFiles?: string[];
   isExperiment?: boolean;
   archived?: boolean;
+  subGraph?: PersistedSubGraph;
 };
 
 export type PersistedEdge = {
@@ -101,23 +126,10 @@ export const AI_GUIDE_TEXT =
   "DevMap 项目蓝图文件。AI 可直接读取本文件了解模块依赖与当前进度，并在开发推进时更新节点的 status (todo | in_progress | done | blocked)、勾选 checklist、补充 description 或新增节点/连线。保存后 DevMap 桌面端会自动实时刷新画布。";
 
 export function makeEdgeStyle(isExperiment?: boolean): Partial<Edge> {
-  if (isExperiment) {
-    return {
-      animated: true,
-      style: {
-        stroke: "#F59E0B",
-        strokeWidth: 2,
-        strokeDasharray: "6 4",
-      },
-      markerEnd: { type: MarkerType.ArrowClosed, color: "#F59E0B" },
-      data: { isExperiment: true },
-    };
-  }
   return {
+    type: "flow",
     animated: false,
-    style: { stroke: "#6366F1", strokeWidth: 2 },
-    markerEnd: { type: MarkerType.ArrowClosed, color: "#6366F1" },
-    data: { isExperiment: false },
+    data: { isExperiment: Boolean(isExperiment) },
   };
 }
 
@@ -149,6 +161,110 @@ export function computeNextStepIds(
   return nextIds;
 }
 
+export function summarizeSubGraph(subGraph?: RuntimeSubGraph): {
+  total: number;
+  done: number;
+  status: NodeStatus;
+} {
+  if (!subGraph) {
+    return { total: 0, done: 0, status: "todo" };
+  }
+  const active = subGraph.nodes.filter((n) => !n.data.archived);
+  const total = active.length;
+  if (total === 0) {
+    return { total: 0, done: 0, status: "todo" };
+  }
+  const done = active.filter((n) => n.data.status === "done").length;
+  const hasBlocked = active.some((n) => n.data.status === "blocked");
+  const hasInProgress = active.some((n) => n.data.status === "in_progress");
+
+  let status: NodeStatus = "todo";
+  if (done === total) {
+    status = "done";
+  } else if (hasBlocked) {
+    status = "blocked";
+  } else if (hasInProgress || done > 0) {
+    status = "in_progress";
+  }
+  return { total, done, status };
+}
+
+function serializeNodes(nodes: ModuleFlowNode[]): PersistedNode[] {
+  return nodes.map((n) => ({
+    id: n.id,
+    position: {
+      x: Math.round(n.position.x),
+      y: Math.round(n.position.y),
+    },
+    label: n.data.label,
+    description: n.data.description ?? "",
+    status: n.data.status ?? "todo",
+    checklist: n.data.checklist ?? [],
+    linkedFiles: n.data.linkedFiles ?? [],
+    isExperiment: Boolean(n.data.isExperiment),
+    archived: Boolean(n.data.archived),
+    ...(n.data.subGraph
+      ? {
+          subGraph: {
+            nodes: serializeNodes(n.data.subGraph.nodes),
+            edges: serializeEdges(n.data.subGraph.edges),
+            ...(n.data.subGraph.boundaryLinks?.length
+              ? { boundaryLinks: n.data.subGraph.boundaryLinks }
+              : {}),
+          },
+        }
+      : {}),
+  }));
+}
+
+function serializeEdges(edges: Edge[]): PersistedEdge[] {
+  return edges.map((e) => ({
+    id: e.id,
+    source: e.source,
+    target: e.target,
+    isExperiment: Boolean(
+      (e.data as { isExperiment?: boolean } | undefined)?.isExperiment
+    ),
+  }));
+}
+
+function deserializeNodes(persisted: PersistedNode[]): ModuleFlowNode[] {
+  return persisted.map((n, index) => ({
+    id: n.id || `node-${index + 1}`,
+    type: "module",
+    position: n.position ?? { x: 160 + index * 260, y: 200 },
+    data: {
+      label: n.label || `模块 ${index + 1}`,
+      description: n.description ?? "",
+      status: STATUS_ORDER.includes(n.status) ? n.status : "todo",
+      checklist: Array.isArray(n.checklist) ? n.checklist : [],
+      linkedFiles: Array.isArray(n.linkedFiles) ? n.linkedFiles : [],
+      isExperiment: Boolean(n.isExperiment),
+      archived: Boolean(n.archived),
+      ...(n.subGraph && Array.isArray(n.subGraph.nodes)
+        ? {
+            subGraph: {
+              nodes: deserializeNodes(n.subGraph.nodes),
+              edges: deserializeEdges(n.subGraph.edges ?? []),
+              boundaryLinks: Array.isArray(n.subGraph.boundaryLinks)
+                ? n.subGraph.boundaryLinks
+                : [],
+            },
+          }
+        : {}),
+    },
+  }));
+}
+
+function deserializeEdges(persisted: PersistedEdge[]): Edge[] {
+  return persisted.map((e, index) => ({
+    id: e.id || `edge-${e.source}-${e.target}-${index}`,
+    source: e.source,
+    target: e.target,
+    ...makeEdgeStyle(Boolean(e.isExperiment)),
+  }));
+}
+
 export function serializeDevMap(
   projectName: string,
   projectSummary: string,
@@ -163,27 +279,8 @@ export function serializeDevMap(
       summary: projectSummary,
       updatedAt: new Date().toISOString(),
     },
-    nodes: nodes.map((n) => ({
-      id: n.id,
-      position: {
-        x: Math.round(n.position.x),
-        y: Math.round(n.position.y),
-      },
-      label: n.data.label,
-      description: n.data.description ?? "",
-      status: n.data.status ?? "todo",
-      checklist: n.data.checklist ?? [],
-      isExperiment: Boolean(n.data.isExperiment),
-      archived: Boolean(n.data.archived),
-    })),
-    edges: edges.map((e) => ({
-      id: e.id,
-      source: e.source,
-      target: e.target,
-      isExperiment: Boolean(
-        (e.data as { isExperiment?: boolean } | undefined)?.isExperiment
-      ),
-    })),
+    nodes: serializeNodes(nodes),
+    edges: serializeEdges(edges),
   };
 }
 
@@ -197,26 +294,8 @@ export function deserializeDevMap(raw: string): {
   const projectName = parsed.project?.name || "未命名项目";
   const projectSummary = parsed.project?.summary || "";
 
-  const nodes: ModuleFlowNode[] = (parsed.nodes ?? []).map((n, index) => ({
-    id: n.id || `node-${index + 1}`,
-    type: "module",
-    position: n.position ?? { x: 160 + index * 260, y: 200 },
-    data: {
-      label: n.label || `模块 ${index + 1}`,
-      description: n.description ?? "",
-      status: STATUS_ORDER.includes(n.status) ? n.status : "todo",
-      checklist: Array.isArray(n.checklist) ? n.checklist : [],
-      isExperiment: Boolean(n.isExperiment),
-      archived: Boolean(n.archived),
-    },
-  }));
-
-  const edges: Edge[] = (parsed.edges ?? []).map((e, index) => ({
-    id: e.id || `edge-${e.source}-${e.target}-${index}`,
-    source: e.source,
-    target: e.target,
-    ...makeEdgeStyle(Boolean(e.isExperiment)),
-  }));
+  const nodes = deserializeNodes(parsed.nodes ?? []);
+  const edges = deserializeEdges(parsed.edges ?? []);
 
   return { projectName, projectSummary, nodes, edges };
 }
@@ -268,11 +347,29 @@ export function buildAiPromptForNode(
           .join("\n")
       : "（暂无子任务）";
 
+  const linkedFiles = node.data.linkedFiles ?? [];
+  const linkedFilesText =
+    linkedFiles.length > 0
+      ? `关联代码 / 文件路径：\n${linkedFiles.map((f) => `- ${f}`).join("\n")}`
+      : "";
+
+  const subGraphText =
+    node.data.subGraph && node.data.subGraph.nodes.length > 0
+      ? `包含子模块（${node.data.subGraph.nodes.length} 个）：\n${node.data.subGraph.nodes
+          .map(
+            (sub) =>
+              `- [${STATUS_META[sub.data.status].label}] ${sub.data.label}`
+          )
+          .join("\n")}`
+      : "";
+
   return [
-    `请帮我开发项目「${projectName}」中的${node.data.isExperiment ? "【实验分支】" : "【主线模块】"}：${node.data.label}`,
+    `请帮我开发项目「${projectName}」中的${node.data.subGraph ? "【模块组/子系统】" : node.data.isExperiment ? "【实验分支】" : "【主线模块】"}：${node.data.label}`,
     filePath ? `蓝图文件路径：${filePath}` : "",
     `当前状态：${STATUS_META[node.data.status].label}`,
     node.data.description ? `模块说明：${node.data.description}` : "",
+    subGraphText,
+    linkedFilesText,
     incomingLabels.length > 0 ? `前置依赖：${incomingLabels.join("、")}` : "",
     outgoingLabels.length > 0 ? `后续影响：${outgoingLabels.join("、")}` : "",
     `待办清单：\n${checklistText}`,

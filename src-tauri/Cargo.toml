@@ -2,7 +2,7 @@
 
 [package]
 name = "devmap"
-version = "1.0.0"
+version = "1.1.0"
 description = "Visual project navigator and experiment sandbox for developers"
 authors = ["DevMap"]
 edition = "2021"
