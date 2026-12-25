@@ -1,11 +1,18 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  Fragment,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   ReactFlow,
   Background,
   BackgroundVariant,
-  Controls,
   MiniMap,
   addEdge,
+  reconnectEdge,
   getNodesBounds,
   getViewportForBounds,
   useEdgesState,
@@ -13,42 +20,29 @@ import {
   useReactFlow,
   type Connection,
   type Edge,
+  type Viewport,
 } from "@xyflow/react";
 import { toPng } from "html-to-image";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import {
-  Plus,
-  Maximize2,
-  Compass,
-  FolderOpen,
-  Save,
   Copy,
-  Check,
-  Archive,
-  Radio,
   Sparkles,
-  Sun,
-  Moon,
-  PanelLeft,
-  LayoutGrid,
-  Undo2,
-  Redo2,
-  Download,
-  Image as ImageIcon,
-  FileText,
   Trash2,
   X,
   Layers,
-  ChevronRight,
-  ArrowLeft,
-  Home,
+  Bookmark,
 } from "lucide-react";
 import { ModuleNode } from "./components/ModuleNode";
-import { FlowEdge } from "./components/FlowEdge";
+import {
+  FlowEdge,
+  FlowConnectionLine,
+  ReconnectingEdgeContext,
+} from "./components/FlowEdge";
 import { NodeInspector } from "./components/NodeInspector";
-import { TabBar } from "./components/TabBar";
+import { NodeTemplatesPopover } from "./components/NodeTemplatesPopover";
+import { TabBar, type BuildInfo } from "./components/TabBar";
 import {
   RecentProjectsSidebar,
   type RecentProject,
@@ -56,8 +50,6 @@ import {
 import {
   STATUS_META,
   STATUS_ORDER,
-  buildAiPromptForNode,
-  buildAiPromptForProject,
   computeNextStepIds,
   deserializeDevMap,
   makeEdgeStyle,
@@ -66,15 +58,46 @@ import {
   type ChecklistItem,
   type ModuleFlowNode,
   type NodeStatus,
+  type ProjectAiConfig,
   type SubGraphBoundaryLink,
 } from "./types/devmap";
+import { DEV_MAP_PLUGINS } from "./plugins/registry";
+import type { DevMapPluginHost } from "./plugins/types";
+import type { NodeNoteImage } from "./plugins/note-images/types";
+import {
+  FloatingBottomDock,
+  FloatingTopIslands,
+  FloatingZoomMinimapIsland,
+  MINIMAP_OPEN_STORAGE_KEY,
+  SpatialCanvasProvider,
+  type CanvasToolMode,
+} from "./plugins/spatial-ui";
 import { autoLayoutNodes } from "./utils/autoLayout";
 import { exportProjectToMarkdown } from "./utils/exportMarkdown";
+import {
+  NODE_CLIPBOARD_STORAGE_KEY,
+  NODE_TEMPLATES_STORAGE_KEY,
+  TEMPLATE_RESET_STATUS_KEY,
+  buildClipboardPayload,
+  createTemplateFromSelection,
+  instantiateCopiedNodes,
+  loadStoredClipboard,
+  parseClipboardPayload,
+  saveStoredClipboard,
+  type DevMapClipboardPayload,
+  type NodeTemplateItem,
+} from "./utils/nodeClipboard";
+import {
+  buildDefaultSavePath,
+  getFileName,
+  sameFilePath,
+} from "./utils/pathUtils";
 
 const RECENT_STORAGE_KEY = "devmap_recent_projects_v1";
 const THEME_STORAGE_KEY = "devmap_theme_v1";
 const LAST_FILE_STORAGE_KEY = "devmap_last_file_v1";
 const OPEN_TABS_STORAGE_KEY = "devmap_open_tabs_v1";
+const SESSION_STORAGE_KEY = "devmap_session_v2";
 const MAX_HISTORY = 40;
 
 type HistorySnapshot = {
@@ -96,10 +119,37 @@ type BlueprintTab = {
   filePath: string | null;
   projectName: string;
   projectSummary: string;
+  projectAiConfig?: ProjectAiConfig;
   nodes: ModuleFlowNode[];
   edges: Edge[];
   isDirty: boolean;
   isStarter?: boolean;
+  scopePath?: string[];
+  viewport?: Viewport;
+  showArchived?: boolean;
+};
+
+type PersistedTab = {
+  id: string;
+  filePath: string | null;
+  projectName: string;
+  projectSummary: string;
+  projectAiConfig?: ProjectAiConfig;
+  draft?: {
+    nodes: ReturnType<typeof serializeDevMap>["nodes"];
+    edges: ReturnType<typeof serializeDevMap>["edges"];
+  };
+  scopePath?: string[];
+  viewport?: Viewport;
+  showArchived?: boolean;
+  isStarter?: boolean;
+};
+
+type PersistedSession = {
+  version: 2;
+  activeTabIndex: number;
+  tabs: PersistedTab[];
+  updatedAt: string;
 };
 
 type ScopeFrame = {
@@ -108,6 +158,64 @@ type ScopeFrame = {
   parentNodes: ModuleFlowNode[];
   parentEdges: Edge[];
 };
+
+type TabSaveSnapshot = {
+  tabId: string;
+  filePath: string;
+  projectName: string;
+  projectSummary: string;
+  projectAiConfig?: ProjectAiConfig;
+  nodes: ModuleFlowNode[];
+  edges: Edge[];
+  dirtyVersion?: number;
+};
+
+function isValidViewport(vp: unknown): vp is Viewport {
+  if (!vp || typeof vp !== "object") return false;
+  const v = vp as Partial<Viewport>;
+  return (
+    typeof v.x === "number" &&
+    Number.isFinite(v.x) &&
+    typeof v.y === "number" &&
+    Number.isFinite(v.y) &&
+    typeof v.zoom === "number" &&
+    Number.isFinite(v.zoom) &&
+    v.zoom > 0
+  );
+}
+
+function resolveScopeFromPath(
+  rootNodes: ModuleFlowNode[],
+  rootEdges: Edge[],
+  scopePath?: string[]
+): {
+  stack: ScopeFrame[];
+  nodes: ModuleFlowNode[];
+  edges: Edge[];
+} {
+  let curNodes = stripRuntimeCallbacks(rootNodes);
+  let curEdges = cloneEdges(rootEdges);
+  const stack: ScopeFrame[] = [];
+
+  if (!scopePath || scopePath.length === 0) {
+    return { stack, nodes: curNodes, edges: curEdges };
+  }
+
+  for (const subId of scopePath) {
+    const target = curNodes.find((n) => n.id === subId);
+    if (!target || !target.data.subGraph) break;
+    stack.push({
+      subsystemNodeId: target.id,
+      subsystemLabel: target.data.label,
+      parentNodes: stripRuntimeCallbacks(curNodes),
+      parentEdges: cloneEdges(curEdges),
+    });
+    curNodes = stripRuntimeCallbacks(target.data.subGraph.nodes);
+    curEdges = cloneEdges(target.data.subGraph.edges);
+  }
+
+  return { stack, nodes: curNodes, edges: curEdges };
+}
 
 function stripRuntimeCallbacks(nodes: ModuleFlowNode[]): ModuleFlowNode[] {
   return nodes.map((n) => ({
@@ -172,7 +280,13 @@ function rebuildRootGraph(
 function cloneEdges(edges: Edge[]): Edge[] {
   return edges.map((e) => ({
     ...e,
-    data: e.data ? { ...e.data } : undefined,
+    data: e.data
+      ? {
+          isExperiment: Boolean(
+            (e.data as { isExperiment?: boolean }).isExperiment
+          ),
+        }
+      : undefined,
   }));
 }
 
@@ -372,13 +486,35 @@ function makeBlankTab(): BlueprintTab {
 }
 
 export default function App() {
-  const { fitView, screenToFlowPosition, getNodes } = useReactFlow();
+  const { fitView, screenToFlowPosition, getNodes, getViewport, setViewport } =
+    useReactFlow();
   const canvasWrapperRef = useRef<HTMLDivElement>(null);
   const skipAutoSaveRef = useRef(false);
   const justBoxSelectedRef = useRef(false);
+  const hasRestoredRef = useRef(false);
+  const persistTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const autoSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const activateTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const [spacePressed, setSpacePressed] = useState(false);
+  const [toolMode, setToolMode] = useState<CanvasToolMode>("select");
+  const [hoveredNodeId, setHoveredNodeId] = useState<string | null>(null);
+  const [minimapOpen, setMinimapOpen] = useState<boolean>(() => {
+    try {
+      const saved = localStorage.getItem(MINIMAP_OPEN_STORAGE_KEY);
+      return saved === null ? true : saved === "true";
+    } catch {
+      return true;
+    }
+  });
+  const effectivePanMode = toolMode === "pan" || spacePressed;
   const [cadBox, setCadBox] = useState<CadSelectionBox | null>(null);
+  const [isReconnectingEdge, setIsReconnectingEdge] = useState(false);
+  const edgeReconnectSuccessfulRef = useRef(true);
+  const isReconnectingEdgeRef = useRef(false);
+  const reconnectCancelledRef = useRef(false);
+  const isConnectingRef = useRef(false);
   const [scopeStack, setScopeStack] = useState<ScopeFrame[]>([]);
   const scopeStackRef = useRef<ScopeFrame[]>(scopeStack);
 
@@ -395,17 +531,44 @@ export default function App() {
     useState<RecentProject[]>(loadRecentProjects);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [exportMenuOpen, setExportMenuOpen] = useState(false);
+  const [templatesMenuOpen, setTemplatesMenuOpen] = useState(false);
+  const [clipboardPayload, setClipboardPayload] =
+    useState<DevMapClipboardPayload | null>(() => loadStoredClipboard());
+  const [nodeTemplates, setNodeTemplates] = useState<NodeTemplateItem[]>([]);
+  const [resetStatusOnInsert, setResetStatusOnInsert] = useState<boolean>(() => {
+    const saved = localStorage.getItem(TEMPLATE_RESET_STATUS_KEY);
+    return saved === null ? true : saved === "true";
+  });
 
   const [projectName, setProjectName] = useState(initialTab.projectName);
   const [projectSummary, setProjectSummary] = useState(initialTab.projectSummary);
+  const [projectAiConfig, setProjectAiConfig] = useState<
+    ProjectAiConfig | undefined
+  >(initialTab.projectAiConfig);
   const [editingProjectName, setEditingProjectName] = useState(false);
 
   const [currentFilePath, setCurrentFilePath] = useState<string | null>(null);
   const [isDirty, setIsDirty] = useState(false);
+  const [dirtyVersion, setDirtyVersion] = useState(0);
   const [showArchived, setShowArchived] = useState(false);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
-  const [copiedAi, setCopiedAi] = useState(false);
+  const [menuCloseTick, setMenuCloseTick] = useState(0);
   const [toast, setToast] = useState<string | null>(null);
+  const [buildInfo, setBuildInfo] = useState<BuildInfo | null>(null);
+
+  useEffect(() => {
+    let disposed = false;
+    invoke<BuildInfo>("get_build_info")
+      .then((info) => {
+        if (!disposed) setBuildInfo(info);
+      })
+      .catch(() => {
+        // Ignore when running outside Tauri
+      });
+    return () => {
+      disposed = true;
+    };
+  }, []);
 
   const [nodes, setNodes, onNodesChange] = useNodesState<ModuleFlowNode>(
     initialTab.nodes
@@ -420,50 +583,136 @@ export default function App() {
   const edgesRef = useRef(edges);
   const projectNameRef = useRef(projectName);
   const projectSummaryRef = useRef(projectSummary);
+  const projectAiConfigRef = useRef(projectAiConfig);
   const currentFilePathRef = useRef(currentFilePath);
   const isDirtyRef = useRef(isDirty);
+  const dirtyVersionRef = useRef(dirtyVersion);
+  const showArchivedRef = useRef(showArchived);
   const activeTabIdRef = useRef(activeTabId);
   const tabsRef = useRef(tabs);
+  const selectedNodeIdRef = useRef(selectedNodeId);
+  const clipboardPayloadRef = useRef(clipboardPayload);
 
   useEffect(() => {
     nodesRef.current = nodes;
     edgesRef.current = edges;
     projectNameRef.current = projectName;
     projectSummaryRef.current = projectSummary;
+    projectAiConfigRef.current = projectAiConfig;
     currentFilePathRef.current = currentFilePath;
     isDirtyRef.current = isDirty;
+    dirtyVersionRef.current = dirtyVersion;
+    showArchivedRef.current = showArchived;
     activeTabIdRef.current = activeTabId;
     tabsRef.current = tabs;
     scopeStackRef.current = scopeStack;
+    selectedNodeIdRef.current = selectedNodeId;
+    clipboardPayloadRef.current = clipboardPayload;
   }, [
     nodes,
     edges,
     projectName,
     projectSummary,
+    projectAiConfig,
     currentFilePath,
     isDirty,
+    dirtyVersion,
+    showArchived,
     activeTabId,
     tabs,
     scopeStack,
+    selectedNodeId,
+    clipboardPayload,
   ]);
 
-  // Persist open file paths across restarts
-  const persistOpenTabs = useCallback((nextTabs: BlueprintTab[], nextActiveId: string) => {
-    const filePaths = nextTabs
-      .map((t) => t.filePath)
-      .filter((p): p is string => Boolean(p));
-    const activeTab = nextTabs.find((t) => t.id === nextActiveId);
-    localStorage.setItem(
-      OPEN_TABS_STORAGE_KEY,
-      JSON.stringify({
-        paths: filePaths,
-        activePath: activeTab?.filePath ?? null,
-      })
-    );
-    if (activeTab?.filePath) {
-      localStorage.setItem(LAST_FILE_STORAGE_KEY, activeTab.filePath);
-    }
-  }, []);
+  const buildPersistedSession = useCallback(
+    (nextTabs: BlueprintTab[], nextActiveId: string): PersistedSession => {
+      const activeIdx = Math.max(
+        0,
+        nextTabs.findIndex((t) => t.id === nextActiveId)
+      );
+      const persistedTabs: PersistedTab[] = nextTabs.map((t) => {
+        const base: PersistedTab = {
+          id: t.id,
+          filePath: t.filePath,
+          projectName: t.projectName,
+          projectSummary: t.projectSummary,
+          ...(t.projectAiConfig ? { projectAiConfig: t.projectAiConfig } : {}),
+          scopePath: t.scopePath && t.scopePath.length > 0 ? [...t.scopePath] : [],
+          viewport: isValidViewport(t.viewport) ? { ...t.viewport } : undefined,
+          showArchived: Boolean(t.showArchived),
+          isStarter: Boolean(t.isStarter),
+        };
+        if (!t.filePath && !t.isStarter) {
+          const serialized = serializeDevMap(
+            t.projectName,
+            t.projectSummary,
+            t.nodes,
+            t.edges,
+            t.projectAiConfig
+          );
+          base.draft = {
+            nodes: serialized.nodes,
+            edges: serialized.edges,
+          };
+        }
+        return base;
+      });
+      return {
+        version: 2,
+        activeTabIndex: activeIdx,
+        tabs: persistedTabs,
+        updatedAt: new Date().toISOString(),
+      };
+    },
+    []
+  );
+
+  // Persist complete session (tabs, active tab, drafts, subsystem scope, viewport)
+  // to both localStorage and Tauri app_data_dir/session.json
+  const persistSessionNow = useCallback(
+    async (nextTabs: BlueprintTab[], nextActiveId: string) => {
+      if (!hasRestoredRef.current) return;
+      const session = buildPersistedSession(nextTabs, nextActiveId);
+      const json = JSON.stringify(session);
+
+      try {
+        localStorage.setItem(SESSION_STORAGE_KEY, json);
+        const filePaths = nextTabs
+          .map((t) => t.filePath)
+          .filter((p): p is string => Boolean(p));
+        const activeTab = nextTabs.find((t) => t.id === nextActiveId);
+        localStorage.setItem(
+          OPEN_TABS_STORAGE_KEY,
+          JSON.stringify({
+            paths: filePaths,
+            activePath: activeTab?.filePath ?? null,
+          })
+        );
+        if (activeTab?.filePath) {
+          localStorage.setItem(LAST_FILE_STORAGE_KEY, activeTab.filePath);
+        } else if (filePaths.length === 0) {
+          localStorage.removeItem(LAST_FILE_STORAGE_KEY);
+        }
+      } catch {
+        // Ignore storage quota errors
+      }
+
+      try {
+        await invoke("save_session_state", { content: json });
+      } catch (err) {
+        console.warn("save_session_state error:", err);
+      }
+    },
+    [buildPersistedSession]
+  );
+
+  const persistOpenTabs = useCallback(
+    (nextTabs: BlueprintTab[], nextActiveId: string) => {
+      void persistSessionNow(nextTabs, nextActiveId);
+    },
+    [persistSessionNow]
+  );
 
   // Snapshot active canvas into tabs state (always folding any open subsystem scope back to root)
   const snapshotActiveTabIntoList = useCallback(
@@ -474,6 +723,18 @@ export default function App() {
         nodesRef.current,
         edgesRef.current
       );
+      let currentViewport: Viewport | undefined;
+      try {
+        const vp = getViewport();
+        if (isValidViewport(vp)) {
+          currentViewport = { x: vp.x, y: vp.y, zoom: vp.zoom };
+        }
+      } catch {
+        // Ignore if ReactFlow is not ready yet
+      }
+      const currentScopePath = scopeStackRef.current.map(
+        (f) => f.subsystemNodeId
+      );
       return list.map((t) =>
         t.id === aid
           ? {
@@ -481,15 +742,37 @@ export default function App() {
               filePath: currentFilePathRef.current,
               projectName: projectNameRef.current,
               projectSummary: projectSummaryRef.current,
+              projectAiConfig: projectAiConfigRef.current,
               nodes: rootGraph.nodes,
               edges: rootGraph.edges,
               isDirty: isDirtyRef.current,
-              isStarter: false,
+              isStarter:
+                Boolean(t.isStarter) &&
+                !currentFilePathRef.current &&
+                !isDirtyRef.current,
+              scopePath: currentScopePath,
+              viewport: currentViewport ?? t.viewport,
+              showArchived: showArchivedRef.current,
             }
           : t
       );
     },
-    []
+    [getViewport]
+  );
+
+  const schedulePersistSession = useCallback(
+    (delayMs = 260) => {
+      if (!hasRestoredRef.current) return;
+      if (persistTimerRef.current) {
+        clearTimeout(persistTimerRef.current);
+      }
+      persistTimerRef.current = setTimeout(() => {
+        persistTimerRef.current = null;
+        const latestList = snapshotActiveTabIntoList(tabsRef.current);
+        void persistSessionNow(latestList, activeTabIdRef.current);
+      }, delayMs);
+    },
+    [snapshotActiveTabIntoList, persistSessionNow]
   );
 
   const pushHistory = useCallback(() => {
@@ -506,14 +789,22 @@ export default function App() {
     setFuture([]);
   }, []);
 
-  const showToast = useCallback((msg: string) => {
+  const showToast = useCallback((msg: string, durationMs = 2600) => {
+    if (toastTimerRef.current) {
+      clearTimeout(toastTimerRef.current);
+      toastTimerRef.current = null;
+    }
     setToast(msg);
-    setTimeout(() => {
+    toastTimerRef.current = setTimeout(() => {
+      toastTimerRef.current = null;
       setToast((prev) => (prev === msg ? null : prev));
-    }, 2600);
+    }, durationMs);
   }, []);
 
   const markDirty = useCallback(() => {
+    dirtyVersionRef.current += 1;
+    isDirtyRef.current = true;
+    setDirtyVersion(dirtyVersionRef.current);
     setIsDirty(true);
   }, []);
 
@@ -574,9 +865,262 @@ export default function App() {
     localStorage.setItem(THEME_STORAGE_KEY, isDark ? "dark" : "light");
   }, [isDark]);
 
+  // Persist resetStatusOnInsert toggle
+  useEffect(() => {
+    localStorage.setItem(
+      TEMPLATE_RESET_STATUS_KEY,
+      resetStatusOnInsert ? "true" : "false"
+    );
+  }, [resetStatusOnInsert]);
+
+  // Load persisted common node templates on startup (prefer Rust node_templates.json)
+  useEffect(() => {
+    const loadTemplates = async () => {
+      let raw: string | null = null;
+      try {
+        raw = await invoke<string | null>("load_node_templates");
+      } catch {
+        // Fallback to localStorage outside Tauri
+      }
+      if (!raw) {
+        try {
+          raw = localStorage.getItem(NODE_TEMPLATES_STORAGE_KEY);
+        } catch {
+          raw = null;
+        }
+      }
+      if (!raw) return;
+      try {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          setNodeTemplates(parsed as NodeTemplateItem[]);
+        }
+      } catch {
+        // Ignore corrupted JSON
+      }
+    };
+    void loadTemplates();
+  }, []);
+
+  const persistNodeTemplates = useCallback(async (next: NodeTemplateItem[]) => {
+    setNodeTemplates(next);
+    const json = JSON.stringify(next, null, 2);
+    try {
+      localStorage.setItem(NODE_TEMPLATES_STORAGE_KEY, json);
+    } catch {
+      // Ignore quota errors
+    }
+    try {
+      await invoke("save_node_templates", { content: json });
+    } catch (err) {
+      console.warn("save_node_templates error:", err);
+    }
+  }, []);
+
+  const getViewportCenterFlowPos = useCallback(() => {
+    let centerPos = { x: 380, y: 260 };
+    const rect = canvasWrapperRef.current?.getBoundingClientRect();
+    if (rect && rect.width > 0 && rect.height > 0) {
+      const inspectorReserve = selectedNodeIdRef.current ? 356 : 0;
+      const usableWidth = Math.max(320, rect.width - inspectorReserve);
+      const centerScreen = {
+        x: rect.left + usableWidth / 2,
+        y: rect.top + rect.height / 2,
+      };
+      centerPos = screenToFlowPosition(centerScreen);
+    }
+    return centerPos;
+  }, [screenToFlowPosition]);
+
+  const handleCopyNodes = useCallback(
+    async (explicitNodes?: ModuleFlowNode[]) => {
+      const currentNodes = nodesRef.current;
+      let targetNodes = explicitNodes;
+      if (!targetNodes || targetNodes.length === 0) {
+        const selected = currentNodes.filter(
+          (n) => n.selected && (showArchivedRef.current || !n.data.archived)
+        );
+        if (selected.length > 0) {
+          targetNodes = selected;
+        } else if (selectedNodeIdRef.current) {
+          const single = currentNodes.find(
+            (n) => n.id === selectedNodeIdRef.current
+          );
+          if (single) targetNodes = [single];
+        }
+      }
+      if (!targetNodes || targetNodes.length === 0) {
+        showToast("请先选中要复制的节点");
+        return;
+      }
+
+      const payload = buildClipboardPayload(
+        targetNodes,
+        edgesRef.current,
+        projectNameRef.current
+      );
+      setClipboardPayload(payload);
+      saveStoredClipboard(payload);
+
+      try {
+        await navigator.clipboard.writeText(JSON.stringify(payload));
+      } catch {
+        // Fallback already stored in localStorage
+      }
+
+      showToast(
+        `已复制 ${targetNodes.length} 个节点（可切换到其他项目按 Ctrl+V 粘贴）`
+      );
+    },
+    [showToast]
+  );
+
+  const handleCopyNodeById = useCallback(
+    (id: string) => {
+      const target = nodesRef.current.find((n) => n.id === id);
+      if (target) {
+        void handleCopyNodes([target]);
+      }
+    },
+    [handleCopyNodes]
+  );
+
+  const handlePasteNodes = useCallback(
+    (externalText?: string) => {
+      let payload = parseClipboardPayload(externalText);
+      if (!payload) {
+        const stored = loadStoredClipboard();
+        const inMem = clipboardPayloadRef.current;
+        if (stored && inMem) {
+          payload = stored.copiedAt >= inMem.copiedAt ? stored : inMem;
+        } else {
+          payload = stored ?? inMem;
+        }
+      }
+      if (!payload || payload.nodes.length === 0) {
+        showToast("剪贴板中暂无可粘贴的 DevMap 节点");
+        return;
+      }
+
+      setClipboardPayload(payload);
+      pushHistory();
+      const pasted = instantiateCopiedNodes(
+        payload,
+        nodesRef.current,
+        getViewportCenterFlowPos(),
+        { resetStatus: false, clearLinkedFiles: false }
+      );
+      if (pasted.nodes.length === 0) return;
+
+      const nextNodes = [
+        ...nodesRef.current.map((n) => (n.selected ? { ...n, selected: false } : n)),
+        ...pasted.nodes,
+      ];
+      const nextEdges = [...edgesRef.current, ...pasted.edges];
+      nodesRef.current = nextNodes;
+      edgesRef.current = nextEdges;
+      setNodes(nextNodes);
+      setEdges(nextEdges);
+      setSelectedNodeId(pasted.nodes.length === 1 ? pasted.nodes[0].id : null);
+      markDirty();
+      showToast(`已粘贴 ${pasted.nodes.length} 个节点（支持 Ctrl+Z 撤销）`);
+    },
+    [
+      pushHistory,
+      getViewportCenterFlowPos,
+      setNodes,
+      setEdges,
+      markDirty,
+      showToast,
+    ]
+  );
+
+  const handleSaveNodesToTemplates = useCallback(
+    (explicitNodes?: ModuleFlowNode[]) => {
+      const currentNodes = nodesRef.current;
+      let targetNodes = explicitNodes;
+      if (!targetNodes || targetNodes.length === 0) {
+        const selected = currentNodes.filter(
+          (n) => n.selected && (showArchivedRef.current || !n.data.archived)
+        );
+        if (selected.length > 0) {
+          targetNodes = selected;
+        } else if (selectedNodeIdRef.current) {
+          const single = currentNodes.find(
+            (n) => n.id === selectedNodeIdRef.current
+          );
+          if (single) targetNodes = [single];
+        }
+      }
+      if (!targetNodes || targetNodes.length === 0) {
+        showToast("请先选中要收藏的节点");
+        return;
+      }
+
+      const tpl = createTemplateFromSelection(
+        targetNodes,
+        edgesRef.current,
+        projectNameRef.current
+      );
+      void persistNodeTemplates([tpl, ...nodeTemplates]);
+      showToast(`已收藏「${tpl.name}」到常用节点库`);
+    },
+    [nodeTemplates, persistNodeTemplates, showToast]
+  );
+
+  const handleInsertTemplate = useCallback(
+    (tpl: NodeTemplateItem) => {
+      pushHistory();
+      const inserted = instantiateCopiedNodes(
+        { nodes: tpl.nodes, edges: tpl.edges },
+        nodesRef.current,
+        getViewportCenterFlowPos(),
+        { resetStatus: resetStatusOnInsert, clearLinkedFiles: true }
+      );
+      if (inserted.nodes.length === 0) return;
+
+      const nextNodes = [
+        ...nodesRef.current.map((n) => (n.selected ? { ...n, selected: false } : n)),
+        ...inserted.nodes,
+      ];
+      const nextEdges = [...edgesRef.current, ...inserted.edges];
+      nodesRef.current = nextNodes;
+      edgesRef.current = nextEdges;
+      setNodes(nextNodes);
+      setEdges(nextEdges);
+      setSelectedNodeId(
+        inserted.nodes.length === 1 ? inserted.nodes[0].id : null
+      );
+      markDirty();
+      setTemplatesMenuOpen(false);
+      showToast(`已从常用库插入「${tpl.name}」`);
+    },
+    [
+      pushHistory,
+      getViewportCenterFlowPos,
+      resetStatusOnInsert,
+      setNodes,
+      setEdges,
+      markDirty,
+      showToast,
+    ]
+  );
+
+  const handleDeleteTemplate = useCallback(
+    (id: string) => {
+      const target = nodeTemplates.find((t) => t.id === id);
+      const next = nodeTemplates.filter((t) => t.id !== id);
+      void persistNodeTemplates(next);
+      if (target) {
+        showToast(`已从常用库移除「${target.name}」`);
+      }
+    },
+    [nodeTemplates, persistNodeTemplates, showToast]
+  );
+
   const recordRecentProject = useCallback((name: string, path: string) => {
     setRecentProjects((prev) => {
-      const filtered = prev.filter((p) => p.path !== path);
+      const filtered = prev.filter((p) => !sameFilePath(p.path, path));
       const next: RecentProject[] = [
         { name, path, lastOpenedAt: new Date().toISOString() },
         ...filtered,
@@ -588,7 +1132,7 @@ export default function App() {
 
   const handleRemoveRecent = useCallback((path: string) => {
     setRecentProjects((prev) => {
-      const next = prev.filter((p) => p.path !== path);
+      const next = prev.filter((p) => !sameFilePath(p.path, path));
       localStorage.setItem(RECENT_STORAGE_KEY, JSON.stringify(next));
       return next;
     });
@@ -610,21 +1154,159 @@ export default function App() {
     }
   }, []);
 
+  const captureActiveTabSnapshot = useCallback(
+    (overrideFilePath?: string): TabSaveSnapshot | null => {
+      const filePath = overrideFilePath ?? currentFilePathRef.current;
+      if (!filePath) return null;
+      const rootGraph = rebuildRootGraph(
+        scopeStackRef.current,
+        nodesRef.current,
+        edgesRef.current
+      );
+      return {
+        tabId: activeTabIdRef.current,
+        filePath,
+        projectName: projectNameRef.current,
+        projectSummary: projectSummaryRef.current,
+        projectAiConfig: projectAiConfigRef.current,
+        nodes: rootGraph.nodes,
+        edges: rootGraph.edges,
+        dirtyVersion: dirtyVersionRef.current,
+      };
+    },
+    []
+  );
+
+  const writeTabSnapshot = useCallback(
+    async (snapshot: TabSaveSnapshot, silent = false) => {
+      const payload = serializeDevMap(
+        snapshot.projectName,
+        snapshot.projectSummary,
+        snapshot.nodes,
+        snapshot.edges,
+        snapshot.projectAiConfig
+      );
+      const content = JSON.stringify(payload, null, 2);
+      await invoke("write_map_file", { path: snapshot.filePath, content });
+      recordRecentProject(snapshot.projectName, snapshot.filePath);
+
+      const isCurrentActive = activeTabIdRef.current === snapshot.tabId;
+      const noNewEditsWhileSaving =
+        !isCurrentActive ||
+        snapshot.dirtyVersion === undefined ||
+        dirtyVersionRef.current === snapshot.dirtyVersion;
+
+      if (isCurrentActive && noNewEditsWhileSaving) {
+        isDirtyRef.current = false;
+        setIsDirty(false);
+      }
+
+      const baseList = isCurrentActive
+        ? snapshotActiveTabIntoList(tabsRef.current)
+        : tabsRef.current;
+      const updatedTabs = baseList.map((t) =>
+        t.id === snapshot.tabId
+          ? {
+              ...t,
+              filePath: snapshot.filePath,
+              projectName: snapshot.projectName,
+              projectSummary: snapshot.projectSummary,
+              projectAiConfig: snapshot.projectAiConfig,
+              isDirty: noNewEditsWhileSaving ? false : t.isDirty,
+              isStarter: false,
+            }
+          : t
+      );
+      tabsRef.current = updatedTabs;
+      setTabs(updatedTabs);
+      persistOpenTabs(updatedTabs, activeTabIdRef.current);
+
+      if (!silent) {
+        showToast(`已保存到：${getFileName(snapshot.filePath)}`);
+      }
+    },
+    [recordRecentProject, snapshotActiveTabIntoList, persistOpenTabs, showToast]
+  );
+
+  const flushActiveTabIfDirty = useCallback(async () => {
+    if (autoSaveTimerRef.current) {
+      clearTimeout(autoSaveTimerRef.current);
+      autoSaveTimerRef.current = null;
+    }
+    if (
+      !currentFilePathRef.current ||
+      !isDirtyRef.current ||
+      skipAutoSaveRef.current
+    ) {
+      return;
+    }
+    const snap = captureActiveTabSnapshot();
+    if (!snap) return;
+    try {
+      await writeTabSnapshot(snap, true);
+    } catch (err) {
+      showToast(`自动保存失败：${String(err)}`);
+    }
+  }, [captureActiveTabSnapshot, writeTabSnapshot, showToast]);
+
   const activateTab = useCallback(
-    async (tab: BlueprintTab, nextTabsList: BlueprintTab[]) => {
+    async (
+      tab: BlueprintTab,
+      nextTabsList: BlueprintTab[],
+      options?: { silentPersist?: boolean }
+    ) => {
+      if (autoSaveTimerRef.current) {
+        clearTimeout(autoSaveTimerRef.current);
+        autoSaveTimerRef.current = null;
+      }
+      if (persistTimerRef.current) {
+        clearTimeout(persistTimerRef.current);
+        persistTimerRef.current = null;
+      }
+      if (activateTimerRef.current) {
+        clearTimeout(activateTimerRef.current);
+        activateTimerRef.current = null;
+      }
+
       skipAutoSaveRef.current = true;
+      setHoveredNodeId(null);
+      const resolved = resolveScopeFromPath(
+        tab.nodes,
+        tab.edges,
+        tab.scopePath
+      );
+
+      // Synchronously update all refs before any await to prevent cross-tab save races
+      tabsRef.current = nextTabsList;
+      activeTabIdRef.current = tab.id;
+      currentFilePathRef.current = tab.filePath;
+      projectNameRef.current = tab.projectName;
+      projectSummaryRef.current = tab.projectSummary;
+      projectAiConfigRef.current = tab.projectAiConfig;
+      scopeStackRef.current = resolved.stack;
+      nodesRef.current = resolved.nodes;
+      edgesRef.current = resolved.edges;
+      showArchivedRef.current = Boolean(tab.showArchived);
+      isDirtyRef.current = tab.isDirty;
+      selectedNodeIdRef.current = null;
+
       setTabs(nextTabsList);
       setActiveTabId(tab.id);
       setCurrentFilePath(tab.filePath);
       setProjectName(tab.projectName);
       setProjectSummary(tab.projectSummary);
-      setNodes(tab.nodes);
-      setEdges(tab.edges);
-      setScopeStack([]);
+      setProjectAiConfig(tab.projectAiConfig);
+      setScopeStack(resolved.stack);
+      setNodes(resolved.nodes);
+      setEdges(resolved.edges);
+      setShowArchived(Boolean(tab.showArchived));
       setIsDirty(tab.isDirty);
       setSelectedNodeId(null);
       clearHistory();
-      persistOpenTabs(nextTabsList, tab.id);
+
+      if (!options?.silentPersist) {
+        persistOpenTabs(nextTabsList, tab.id);
+      }
 
       if (tab.filePath) {
         await startWatching(tab.filePath);
@@ -632,9 +1314,15 @@ export default function App() {
         await stopWatching();
       }
 
-      setTimeout(() => {
+      const savedViewport = tab.viewport;
+      activateTimerRef.current = setTimeout(() => {
+        activateTimerRef.current = null;
         skipAutoSaveRef.current = false;
-        fitView({ padding: 0.25, duration: 240 });
+        if (isValidViewport(savedViewport)) {
+          setViewport(savedViewport, { duration: 0 });
+        } else {
+          fitView({ padding: 0.25, duration: 240 });
+        }
       }, 60);
     },
     [
@@ -644,6 +1332,7 @@ export default function App() {
       persistOpenTabs,
       startWatching,
       stopWatching,
+      setViewport,
       fitView,
     ]
   );
@@ -651,28 +1340,57 @@ export default function App() {
   const handleSelectTab = useCallback(
     async (tabId: string) => {
       if (tabId === activeTabIdRef.current) return;
+      await flushActiveTabIfDirty();
       const savedList = snapshotActiveTabIntoList(tabsRef.current);
       const target = savedList.find((t) => t.id === tabId);
       if (!target) return;
       await activateTab(target, savedList);
     },
-    [snapshotActiveTabIntoList, activateTab]
+    [flushActiveTabIfDirty, snapshotActiveTabIntoList, activateTab]
   );
 
   const handleNewTab = useCallback(async () => {
+    await flushActiveTabIfDirty();
     const savedList = snapshotActiveTabIntoList(tabsRef.current);
     const blank = makeBlankTab();
     const nextList = [...savedList, blank];
     setSidebarOpen(false);
     await activateTab(blank, nextList);
     showToast("已新建项目标签页");
-  }, [snapshotActiveTabIntoList, activateTab, showToast]);
+  }, [flushActiveTabIfDirty, snapshotActiveTabIntoList, activateTab, showToast]);
 
   const handleCloseTab = useCallback(
     async (tabId: string) => {
+      if (tabId === activeTabIdRef.current) {
+        await flushActiveTabIfDirty();
+      }
       const savedList = snapshotActiveTabIntoList(tabsRef.current);
       const idx = savedList.findIndex((t) => t.id === tabId);
       if (idx === -1) return;
+
+      const closingTab = savedList[idx];
+      if (
+        tabId !== activeTabIdRef.current &&
+        closingTab.filePath &&
+        closingTab.isDirty
+      ) {
+        try {
+          await writeTabSnapshot(
+            {
+              tabId: closingTab.id,
+              filePath: closingTab.filePath,
+              projectName: closingTab.projectName,
+              projectSummary: closingTab.projectSummary,
+              projectAiConfig: closingTab.projectAiConfig,
+              nodes: closingTab.nodes,
+              edges: closingTab.edges,
+            },
+            true
+          );
+        } catch (err) {
+          showToast(`关闭前保存失败：${String(err)}`);
+        }
+      }
 
       const remaining = savedList.filter((t) => t.id !== tabId);
       if (remaining.length === 0) {
@@ -685,11 +1403,19 @@ export default function App() {
         const nextActive = remaining[Math.max(0, idx - 1)];
         await activateTab(nextActive, remaining);
       } else {
+        tabsRef.current = remaining;
         setTabs(remaining);
         persistOpenTabs(remaining, activeTabIdRef.current);
       }
     },
-    [snapshotActiveTabIntoList, activateTab, persistOpenTabs]
+    [
+      flushActiveTabIfDirty,
+      snapshotActiveTabIntoList,
+      writeTabSnapshot,
+      activateTab,
+      persistOpenTabs,
+      showToast,
+    ]
   );
 
   const handleRename = useCallback(
@@ -715,6 +1441,7 @@ export default function App() {
         eds.filter((edge) => edge.source !== id && edge.target !== id)
       );
       setSelectedNodeId((curr) => (curr === id ? null : curr));
+      setHoveredNodeId((curr) => (curr === id ? null : curr));
       markDirty();
     },
     [pushHistory, setNodes, setEdges, markDirty]
@@ -745,6 +1472,7 @@ export default function App() {
         status: NodeStatus;
         checklist: ChecklistItem[];
         linkedFiles: string[];
+        noteImages: NodeNoteImage[];
         isExperiment: boolean;
         archived: boolean;
       }>
@@ -753,6 +1481,7 @@ export default function App() {
         patch.status !== undefined ||
         patch.checklist !== undefined ||
         patch.linkedFiles !== undefined ||
+        patch.noteImages !== undefined ||
         patch.archived !== undefined ||
         patch.isExperiment !== undefined
       ) {
@@ -886,13 +1615,15 @@ export default function App() {
       setNodes(subNodes);
       setEdges(subEdges);
       setSelectedNodeId(null);
+      setHoveredNodeId(null);
       clearHistory();
 
       setTimeout(() => {
         fitView({ padding: 0.28, duration: 240 });
+        schedulePersistSession(320);
       }, 40);
     },
-    [setNodes, setEdges, clearHistory, fitView]
+    [setNodes, setEdges, clearHistory, fitView, schedulePersistSession]
   );
 
   const handleNavigateScope = useCallback(
@@ -922,13 +1653,15 @@ export default function App() {
       setNodes(restoredNodes);
       setEdges(folded.edges);
       setSelectedNodeId(exitedNodeId);
+      setHoveredNodeId(null);
       clearHistory();
 
       setTimeout(() => {
         fitView({ padding: 0.25, duration: 240 });
+        schedulePersistSession(320);
       }, 40);
     },
-    [setNodes, setEdges, clearHistory, fitView]
+    [setNodes, setEdges, clearHistory, fitView, schedulePersistSession]
   );
 
   const handleGroupSelected = useCallback(() => {
@@ -1220,6 +1953,7 @@ export default function App() {
           isNextStep: nextStepIds.has(node.id),
           onRename: handleRename,
           onDelete: handleDelete,
+          onCopyNode: handleCopyNodeById,
           onBranchExperiment: handleBranchExperiment,
           onCycleStatus: handleCycleStatus,
           onEnterSubsystem: handleEnterSubsystem,
@@ -1232,6 +1966,7 @@ export default function App() {
     nextStepIds,
     handleRename,
     handleDelete,
+    handleCopyNodeById,
     handleBranchExperiment,
     handleCycleStatus,
     handleEnterSubsystem,
@@ -1243,14 +1978,33 @@ export default function App() {
     [visibleNodes]
   );
 
+  const handleDeleteEdge = useCallback(
+    (edgeId: string) => {
+      if (!edgesRef.current.some((e) => e.id === edgeId)) return;
+      pushHistory();
+      setEdges((eds) => eds.filter((e) => e.id !== edgeId));
+      markDirty();
+      showToast("已断开连线（支持 Ctrl+Z 撤销）");
+    },
+    [pushHistory, setEdges, markDirty, showToast]
+  );
+
   const visibleEdges = useMemo(
     () =>
       edges
         .filter(
           (e) => visibleNodeIdSet.has(e.source) && visibleNodeIdSet.has(e.target)
         )
-        .map((e) => ({ ...e, type: "flow", markerEnd: undefined })),
-    [edges, visibleNodeIdSet]
+        .map((e) => ({
+          ...e,
+          type: "flow",
+          markerEnd: undefined,
+          data: {
+            ...(e.data ?? {}),
+            onDeleteEdge: handleDeleteEdge,
+          },
+        })),
+    [edges, visibleNodeIdSet, handleDeleteEdge]
   );
 
   const selectedNode = useMemo(
@@ -1263,10 +2017,29 @@ export default function App() {
     [nodes, showArchived]
   );
 
+  const highlightedFocusIds = useMemo(() => {
+    const ids = new Set<string>(selectedNodes.map((n) => n.id));
+    if (selectedNodeId) ids.add(selectedNodeId);
+    return Array.from(ids);
+  }, [selectedNodes, selectedNodeId]);
+
+  const handleToggleMinimap = useCallback(() => {
+    setMinimapOpen((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem(MINIMAP_OPEN_STORAGE_KEY, String(next));
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  }, []);
+
   const handleClearSelection = useCallback(() => {
     setNodes((nds) => nds.map((n) => (n.selected ? { ...n, selected: false } : n)));
+    setEdges((eds) => eds.map((e) => (e.selected ? { ...e, selected: false } : e)));
     setSelectedNodeId(null);
-  }, [setNodes]);
+  }, [setNodes, setEdges]);
 
   const handleBatchStatus = useCallback(
     (status: NodeStatus) => {
@@ -1306,7 +2079,7 @@ export default function App() {
   // - Right -> Left (Crossing): green dashed box, selects any node touched/intersected
   const handleCanvasPointerDown = useCallback(
     (e: React.PointerEvent<HTMLDivElement>) => {
-      if (e.button !== 0 || spacePressed) return;
+      if (e.button !== 0 || effectivePanMode) return;
       const target = e.target as HTMLElement | null;
       if (!target) return;
 
@@ -1355,6 +2128,7 @@ export default function App() {
         if (!active) {
           active = true;
           setExportMenuOpen(false);
+          setTemplatesMenuOpen(false);
         }
 
         const currentX = moveEvent.clientX - rect.left;
@@ -1433,16 +2207,43 @@ export default function App() {
       window.addEventListener("pointermove", onPointerMove);
       window.addEventListener("pointerup", onPointerUp);
     },
-    [spacePressed, screenToFlowPosition, getNodes, setNodes]
+    [effectivePanMode, screenToFlowPosition, getNodes, setNodes]
   );
 
   const nodeTypes = useMemo(() => ({ module: ModuleNode }), []);
   const edgeTypes = useMemo(() => ({ flow: FlowEdge }), []);
 
+  const isValidConnection = useCallback(
+    (connection: Edge | Connection) =>
+      Boolean(
+        connection.source &&
+          connection.target &&
+          connection.source !== connection.target
+      ),
+    []
+  );
+
   const onConnect = useCallback(
     (connection: Connection) => {
+      if (
+        !connection.source ||
+        !connection.target ||
+        connection.source === connection.target
+      ) {
+        return;
+      }
+      if (
+        edgesRef.current.some(
+          (e) =>
+            e.source === connection.source && e.target === connection.target
+        )
+      ) {
+        return;
+      }
       pushHistory();
-      const targetNode = nodes.find((n) => n.id === connection.target);
+      const targetNode = nodesRef.current.find(
+        (n) => n.id === connection.target
+      );
       const isExp = Boolean(targetNode?.data.isExperiment);
       setEdges((eds) =>
         addEdge(
@@ -1455,7 +2256,98 @@ export default function App() {
       );
       markDirty();
     },
-    [pushHistory, nodes, setEdges, markDirty]
+    [pushHistory, setEdges, markDirty]
+  );
+
+  const handleConnectStart = useCallback(() => {
+    isConnectingRef.current = true;
+  }, []);
+
+  const handleConnectEnd = useCallback(() => {
+    isConnectingRef.current = false;
+  }, []);
+
+  const handleReconnectStart = useCallback(() => {
+    edgeReconnectSuccessfulRef.current = false;
+    reconnectCancelledRef.current = false;
+    isReconnectingEdgeRef.current = true;
+    setIsReconnectingEdge(true);
+  }, []);
+
+  const handleReconnect = useCallback(
+    (oldEdge: Edge, newConnection: Connection) => {
+      edgeReconnectSuccessfulRef.current = true;
+      if (
+        !newConnection.source ||
+        !newConnection.target ||
+        newConnection.source === newConnection.target
+      ) {
+        return;
+      }
+      if (
+        newConnection.source === oldEdge.source &&
+        newConnection.target === oldEdge.target
+      ) {
+        return;
+      }
+
+      const duplicateExists = edgesRef.current.some(
+        (e) =>
+          e.id !== oldEdge.id &&
+          e.source === newConnection.source &&
+          e.target === newConnection.target
+      );
+      if (duplicateExists) {
+        pushHistory();
+        setEdges((eds) => eds.filter((e) => e.id !== oldEdge.id));
+        markDirty();
+        showToast("目标连线已存在，已自动合并去重（支持 Ctrl+Z 撤销）");
+        return;
+      }
+
+      pushHistory();
+      const targetNode = nodesRef.current.find(
+        (n) => n.id === newConnection.target
+      );
+      const isExp = Boolean(targetNode?.data.isExperiment);
+      setEdges((eds) => {
+        const storedOld = eds.find((e) => e.id === oldEdge.id) ?? oldEdge;
+        const reconnected = reconnectEdge(storedOld, newConnection, eds);
+        return reconnected.map((e) =>
+          e.source === newConnection.source && e.target === newConnection.target
+            ? { ...e, ...makeEdgeStyle(isExp) }
+            : e
+        );
+      });
+      markDirty();
+      showToast("已重新连接节点（支持 Ctrl+Z 撤销）");
+    },
+    [pushHistory, setEdges, markDirty, showToast]
+  );
+
+  const handleReconnectEnd = useCallback(
+    (_event: MouseEvent | TouchEvent, edge: Edge) => {
+      isReconnectingEdgeRef.current = false;
+      setIsReconnectingEdge(false);
+
+      if (reconnectCancelledRef.current) {
+        reconnectCancelledRef.current = false;
+        edgeReconnectSuccessfulRef.current = true;
+        showToast("已取消拖拽，保留原连线");
+        return;
+      }
+
+      if (!edgeReconnectSuccessfulRef.current) {
+        if (edgesRef.current.some((e) => e.id === edge.id)) {
+          pushHistory();
+          setEdges((eds) => eds.filter((e) => e.id !== edge.id));
+          markDirty();
+          showToast("已断开连线（支持 Ctrl+Z 撤销）");
+        }
+      }
+      edgeReconnectSuccessfulRef.current = true;
+    },
+    [pushHistory, setEdges, markDirty, showToast]
   );
 
   const handleAddNode = useCallback(() => {
@@ -1512,9 +2404,10 @@ export default function App() {
   const loadFromPath = useCallback(
     async (filePath: string, silent = false) => {
       try {
+        await flushActiveTabIfDirty();
         // If already open in a tab, switch directly to it
         const savedList = snapshotActiveTabIntoList(tabsRef.current);
-        const existing = savedList.find((t) => t.filePath === filePath);
+        const existing = savedList.find((t) => sameFilePath(t.filePath, filePath));
         if (existing) {
           setSidebarOpen(false);
           if (existing.id !== activeTabIdRef.current) {
@@ -1531,6 +2424,7 @@ export default function App() {
           filePath,
           projectName: loaded.projectName,
           projectSummary: loaded.projectSummary,
+          projectAiConfig: loaded.projectAiConfig,
           nodes: loaded.nodes,
           edges: loaded.edges,
           isDirty: false,
@@ -1558,41 +2452,11 @@ export default function App() {
         }
       }
     },
-    [snapshotActiveTabIntoList, activateTab, recordRecentProject, showToast]
-  );
-
-  const writeToPath = useCallback(
-    async (filePath: string, silent = false) => {
-      const rootGraph = rebuildRootGraph(
-        scopeStackRef.current,
-        nodesRef.current,
-        edgesRef.current
-      );
-      const payload = serializeDevMap(
-        projectName,
-        projectSummary,
-        rootGraph.nodes,
-        rootGraph.edges
-      );
-      const content = JSON.stringify(payload, null, 2);
-      await invoke("write_map_file", { path: filePath, content });
-      setIsDirty(false);
-      recordRecentProject(projectName, filePath);
-      const updatedTabs = tabsRef.current.map((t) =>
-        t.id === activeTabIdRef.current
-          ? { ...t, filePath, projectName, isDirty: false }
-          : t
-      );
-      persistOpenTabs(updatedTabs, activeTabIdRef.current);
-      if (!silent) {
-        showToast("已保存到本地 JSON 蓝图");
-      }
-    },
     [
-      projectName,
-      projectSummary,
+      flushActiveTabIfDirty,
+      snapshotActiveTabIntoList,
+      activateTab,
       recordRecentProject,
-      persistOpenTabs,
       showToast,
     ]
   );
@@ -1600,26 +2464,81 @@ export default function App() {
   const handleSave = useCallback(
     async (forceSaveAs = false) => {
       try {
-        let targetPath = forceSaveAs ? null : currentFilePath;
+        const savingTabId = activeTabIdRef.current;
+        const activeFilePath = currentFilePathRef.current;
+        let targetPath = forceSaveAs ? null : activeFilePath;
+        let isPickingNewPath = false;
+
         if (!targetPath) {
+          isPickingNewPath = true;
+          const otherPaths = [
+            ...tabsRef.current
+              .filter((t) => t.id !== savingTabId && Boolean(t.filePath))
+              .map((t) => t.filePath as string),
+            ...recentProjects
+              .filter((p) => !sameFilePath(p.path, activeFilePath))
+              .map((p) => p.path),
+          ];
+
+          const defaultPath = buildDefaultSavePath({
+            projectName: projectNameRef.current,
+            currentFilePath: activeFilePath,
+            otherFilePaths: otherPaths,
+            isSaveAs: forceSaveAs,
+          });
+
           const picked = await save({
-            title: "保存 DevMap 项目蓝图",
-            defaultPath: "devmap.json",
+            title: forceSaveAs
+              ? "另存为独立 DevMap 项目蓝图"
+              : "保存 DevMap 项目蓝图",
+            defaultPath,
             filters: [{ name: "DevMap JSON", extensions: ["json"] }],
           });
           if (!picked) return;
+
+          if (activeTabIdRef.current !== savingTabId) {
+            showToast("当前标签页已切换，已取消本次保存以避免写错项目", 3600);
+            return;
+          }
+
+          const conflictTab = tabsRef.current.find(
+            (t) => t.id !== savingTabId && sameFilePath(t.filePath, picked)
+          );
+          if (conflictTab) {
+            showToast(
+              `保存已阻止：该文件已在标签页「${conflictTab.projectName}」中打开，请为当前项目另选文件夹或文件名。`,
+              4500
+            );
+            return;
+          }
+
           targetPath = picked;
+        }
+
+        const snapshot = captureActiveTabSnapshot(targetPath);
+        if (!snapshot) return;
+
+        if (isPickingNewPath) {
+          currentFilePathRef.current = targetPath;
           setCurrentFilePath(targetPath);
-          await writeToPath(targetPath);
+        }
+
+        await writeTabSnapshot(snapshot, false);
+
+        if (isPickingNewPath) {
           await startWatching(targetPath);
-        } else {
-          await writeToPath(targetPath);
         }
       } catch (err) {
         showToast(`保存失败：${String(err)}`);
       }
     },
-    [currentFilePath, writeToPath, startWatching, showToast]
+    [
+      recentProjects,
+      captureActiveTabSnapshot,
+      writeTabSnapshot,
+      startWatching,
+      showToast,
+    ]
   );
 
   const handleOpenFile = useCallback(async () => {
@@ -1695,7 +2614,7 @@ export default function App() {
       );
 
       const dataUrl = await toPng(viewportEl, {
-        backgroundColor: isDark ? "#0B0D12" : "#F6F8FC",
+        backgroundColor: isDark ? "#0B0D12" : "#F8FAFC",
         width: imageWidth,
         height: imageHeight,
         pixelRatio: 2,
@@ -1719,14 +2638,154 @@ export default function App() {
     }
   }, [projectName, visibleNodes, isDark, showToast]);
 
-  // Auto-restore all previously open tabs on startup
+  // Auto-restore full previous session (tabs, active tab, drafts, subsystem scope, viewport) on startup
   const didAutoRestoreRef = useRef(false);
   useEffect(() => {
     if (didAutoRestoreRef.current) return;
     didAutoRestoreRef.current = true;
 
+    const parseV2Session = (raw: string | null): PersistedSession | null => {
+      if (!raw) return null;
+      try {
+        const parsed = JSON.parse(raw) as Partial<PersistedSession>;
+        if (parsed && parsed.version === 2 && Array.isArray(parsed.tabs)) {
+          return {
+            version: 2,
+            activeTabIndex:
+              typeof parsed.activeTabIndex === "number"
+                ? parsed.activeTabIndex
+                : 0,
+            tabs: parsed.tabs,
+            updatedAt: parsed.updatedAt ?? "",
+          };
+        }
+      } catch {
+        // ignore invalid JSON
+      }
+      return null;
+    };
+
     const restore = async () => {
       try {
+        // 1. Prefer Rust-persisted session.json in app_data_dir, fallback to localStorage v2
+        let session: PersistedSession | null = null;
+        try {
+          const rustRaw = await invoke<string | null>("load_session_state");
+          session = parseV2Session(rustRaw);
+        } catch {
+          // ignore if running outside Tauri or file missing
+        }
+        if (!session) {
+          session = parseV2Session(localStorage.getItem(SESSION_STORAGE_KEY));
+        }
+
+        if (session && session.tabs.length > 0) {
+          const loadedTabs: BlueprintTab[] = [];
+          let resolvedActiveIndex = -1;
+
+          for (let i = 0; i < session.tabs.length; i++) {
+            const pt = session.tabs[i];
+            if (pt.filePath) {
+              try {
+                const raw = await invoke<string>("read_map_file", {
+                  path: pt.filePath,
+                });
+                const loaded = deserializeDevMap(raw);
+                if (i === session.activeTabIndex) {
+                  resolvedActiveIndex = loadedTabs.length;
+                }
+                loadedTabs.push({
+                  id:
+                    pt.id ||
+                    `tab-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+                  filePath: pt.filePath,
+                  projectName: loaded.projectName,
+                  projectSummary: loaded.projectSummary,
+                  projectAiConfig: loaded.projectAiConfig,
+                  nodes: loaded.nodes,
+                  edges: loaded.edges,
+                  isDirty: false,
+                  isStarter: false,
+                  scopePath: Array.isArray(pt.scopePath) ? pt.scopePath : [],
+                  viewport: isValidViewport(pt.viewport)
+                    ? pt.viewport
+                    : undefined,
+                  showArchived: Boolean(pt.showArchived),
+                });
+              } catch {
+                // Skip deleted/moved files silently
+              }
+            } else if (pt.draft && Array.isArray(pt.draft.nodes)) {
+              try {
+                const draftPayload = JSON.stringify({
+                  version: "1.0",
+                  project: {
+                    name: pt.projectName || "未命名新项目",
+                    summary: pt.projectSummary || "",
+                    ...(pt.projectAiConfig ? { aiConfig: pt.projectAiConfig } : {}),
+                  },
+                  nodes: pt.draft.nodes,
+                  edges: pt.draft.edges ?? [],
+                });
+                const loaded = deserializeDevMap(draftPayload);
+                if (i === session.activeTabIndex) {
+                  resolvedActiveIndex = loadedTabs.length;
+                }
+                loadedTabs.push({
+                  id:
+                    pt.id ||
+                    `tab-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+                  filePath: null,
+                  projectName: loaded.projectName,
+                  projectSummary: loaded.projectSummary,
+                  projectAiConfig: loaded.projectAiConfig,
+                  nodes: loaded.nodes,
+                  edges: loaded.edges,
+                  isDirty: true,
+                  isStarter: false,
+                  scopePath: Array.isArray(pt.scopePath) ? pt.scopePath : [],
+                  viewport: isValidViewport(pt.viewport)
+                    ? pt.viewport
+                    : undefined,
+                  showArchived: Boolean(pt.showArchived),
+                });
+              } catch {
+                // Skip corrupted draft
+              }
+            } else if (pt.isStarter) {
+              const starter = makeStarterTab();
+              if (i === session.activeTabIndex) {
+                resolvedActiveIndex = loadedTabs.length;
+              }
+              loadedTabs.push({
+                ...starter,
+                scopePath: Array.isArray(pt.scopePath) ? pt.scopePath : [],
+                viewport: isValidViewport(pt.viewport)
+                  ? pt.viewport
+                  : undefined,
+                showArchived: Boolean(pt.showArchived),
+              });
+            }
+          }
+
+          if (loadedTabs.length > 0) {
+            const safeIdx =
+              resolvedActiveIndex >= 0 &&
+              resolvedActiveIndex < loadedTabs.length
+                ? resolvedActiveIndex
+                : Math.min(
+                    Math.max(0, session.activeTabIndex),
+                    loadedTabs.length - 1
+                  );
+            hasRestoredRef.current = true;
+            await activateTab(loadedTabs[safeIdx], loadedTabs, {
+              silentPersist: true,
+            });
+            return;
+          }
+        }
+
+        // 2. Fallback: migrate legacy v1 open tabs / last single file from localStorage
         const rawTabs = localStorage.getItem(OPEN_TABS_STORAGE_KEY);
         if (rawTabs) {
           const parsed = JSON.parse(rawTabs) as {
@@ -1745,6 +2804,7 @@ export default function App() {
                   filePath: p,
                   projectName: loaded.projectName,
                   projectSummary: loaded.projectSummary,
+                  projectAiConfig: loaded.projectAiConfig,
                   nodes: loaded.nodes,
                   edges: loaded.edges,
                   isDirty: false,
@@ -1758,6 +2818,7 @@ export default function App() {
               const target =
                 loadedTabs.find((t) => t.filePath === parsed.activePath) ??
                 loadedTabs[0];
+              hasRestoredRef.current = true;
               await activateTab(target, loadedTabs);
               return;
             }
@@ -1767,28 +2828,165 @@ export default function App() {
         // fallback to last single file
       }
 
+      hasRestoredRef.current = true;
       const lastPath = localStorage.getItem(LAST_FILE_STORAGE_KEY);
       if (lastPath) {
         await loadFromPath(lastPath, true);
+        return;
       }
+
+      setTimeout(() => {
+        fitView({ padding: 0.28, duration: 200 });
+      }, 60);
     };
 
     restore();
-  }, [activateTab, loadFromPath]);
+  }, [activateTab, loadFromPath, fitView]);
+
+  // Persist session changes (unsaved drafts, showArchived, etc.)
+  useEffect(() => {
+    if (!hasRestoredRef.current || skipAutoSaveRef.current) return;
+    schedulePersistSession(400);
+  }, [showArchived, isDirty, projectName, schedulePersistSession]);
+
+  const snapshotActiveTabRef = useRef(snapshotActiveTabIntoList);
+  snapshotActiveTabRef.current = snapshotActiveTabIntoList;
+  const buildPersistedSessionRef = useRef(buildPersistedSession);
+  buildPersistedSessionRef.current = buildPersistedSession;
+
+  // Flush pending auto-save and exact page/viewport state when Rust requests shutdown
+  useEffect(() => {
+    let unlisten: (() => void) | undefined;
+    let disposed = false;
+    let isFlushing = false;
+
+    const flushSyncFallback = () => {
+      if (!hasRestoredRef.current) return;
+      const latestList = snapshotActiveTabRef.current(tabsRef.current);
+      const session = buildPersistedSessionRef.current(
+        latestList,
+        activeTabIdRef.current
+      );
+      try {
+        localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(session));
+      } catch {
+        // ignore
+      }
+    };
+
+    window.addEventListener("beforeunload", flushSyncFallback);
+
+    listen("devmap-flush-before-close", () => {
+      if (isFlushing) return;
+      isFlushing = true;
+
+      if (persistTimerRef.current) {
+        clearTimeout(persistTimerRef.current);
+        persistTimerRef.current = null;
+      }
+      if (autoSaveTimerRef.current) {
+        clearTimeout(autoSaveTimerRef.current);
+        autoSaveTimerRef.current = null;
+      }
+
+      let dirtyMaps: { path: string; content: string }[] = [];
+      let sessionContent: string | null = null;
+
+      try {
+        const latestList = snapshotActiveTabRef.current(tabsRef.current);
+        const flushedTabIds = new Set<string>();
+
+        if (!skipAutoSaveRef.current) {
+          const dirtyBoundTabs = latestList.filter(
+            (t): t is BlueprintTab & { filePath: string } =>
+              Boolean(t.filePath && t.isDirty)
+          );
+          dirtyMaps = dirtyBoundTabs.map((t) => {
+            flushedTabIds.add(t.id);
+            const payload = serializeDevMap(
+              t.projectName,
+              t.projectSummary,
+              t.nodes,
+              t.edges,
+              t.projectAiConfig
+            );
+            return {
+              path: t.filePath,
+              content: JSON.stringify(payload, null, 2),
+            };
+          });
+        }
+
+        if (hasRestoredRef.current) {
+          const finalTabs =
+            flushedTabIds.size > 0
+              ? latestList.map((t) =>
+                  flushedTabIds.has(t.id) ? { ...t, isDirty: false } : t
+                )
+              : latestList;
+          const session = buildPersistedSessionRef.current(
+            finalTabs,
+            activeTabIdRef.current
+          );
+          sessionContent = JSON.stringify(session);
+          try {
+            localStorage.setItem(SESSION_STORAGE_KEY, sessionContent);
+          } catch {
+            // ignore
+          }
+        }
+      } catch (err) {
+        console.error("关闭前生成持久化快照失败:", err);
+      }
+
+      void invoke("flush_and_exit", { dirtyMaps, sessionContent }).catch(
+        () => {
+          // Rust watchdog will exit automatically if IPC fails
+        }
+      );
+    })
+      .then((fn) => {
+        if (disposed) {
+          fn();
+        } else {
+          unlisten = fn;
+        }
+      })
+      .catch(() => {
+        // Ignore when not running inside Tauri window
+      });
+
+    return () => {
+      disposed = true;
+      window.removeEventListener("beforeunload", flushSyncFallback);
+      unlisten?.();
+    };
+  }, []);
 
   useEffect(() => {
     const unlistenPromise = listen<{ path: string; content: string }>(
       "devmap-file-changed",
       (event) => {
-        if (event.payload.path !== currentFilePathRef.current) return;
+        if (!sameFilePath(event.payload.path, currentFilePathRef.current)) return;
         try {
           const loaded = deserializeDevMap(event.payload.content);
           skipAutoSaveRef.current = true;
+          const currentScopePath = scopeStackRef.current.map(
+            (f) => f.subsystemNodeId
+          );
+          const resolved = resolveScopeFromPath(
+            loaded.nodes,
+            loaded.edges,
+            currentScopePath
+          );
           setProjectName(loaded.projectName);
           setProjectSummary(loaded.projectSummary);
-          setScopeStack([]);
-          setNodes(loaded.nodes);
-          setEdges(loaded.edges);
+          projectAiConfigRef.current = loaded.projectAiConfig;
+          setProjectAiConfig(loaded.projectAiConfig);
+          scopeStackRef.current = resolved.stack;
+          setScopeStack(resolved.stack);
+          setNodes(resolved.nodes);
+          setEdges(resolved.edges);
           setIsDirty(false);
           setTimeout(() => {
             skipAutoSaveRef.current = false;
@@ -1806,14 +3004,43 @@ export default function App() {
   }, [setNodes, setEdges, showToast]);
 
   useEffect(() => {
+    if (autoSaveTimerRef.current) {
+      clearTimeout(autoSaveTimerRef.current);
+      autoSaveTimerRef.current = null;
+    }
     if (!currentFilePath || !isDirty || skipAutoSaveRef.current) return;
-    const timer = setTimeout(() => {
-      writeToPath(currentFilePath, true).catch((err) =>
+
+    const scheduledTabId = activeTabIdRef.current;
+    const scheduledPath = currentFilePath;
+    autoSaveTimerRef.current = setTimeout(() => {
+      autoSaveTimerRef.current = null;
+      if (
+        skipAutoSaveRef.current ||
+        activeTabIdRef.current !== scheduledTabId ||
+        !sameFilePath(currentFilePathRef.current, scheduledPath)
+      ) {
+        return;
+      }
+      const snap = captureActiveTabSnapshot(scheduledPath);
+      if (!snap) return;
+      writeTabSnapshot(snap, true).catch((err) =>
         console.error("自动保存失败:", err)
       );
     }, 650);
-    return () => clearTimeout(timer);
-  }, [currentFilePath, isDirty, writeToPath]);
+
+    return () => {
+      if (autoSaveTimerRef.current) {
+        clearTimeout(autoSaveTimerRef.current);
+        autoSaveTimerRef.current = null;
+      }
+    };
+  }, [
+    currentFilePath,
+    isDirty,
+    dirtyVersion,
+    captureActiveTabSnapshot,
+    writeTabSnapshot,
+  ]);
 
   // Global keyboard shortcuts: Ctrl+S, Ctrl+Z, Ctrl+Y / Ctrl+Shift+Z, Space (pan), Esc (clear selection)
   useEffect(() => {
@@ -1827,11 +3054,23 @@ export default function App() {
 
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
         e.preventDefault();
-        handleSave(false);
+        handleSave(e.shiftKey);
         return;
       }
 
       if (isEditingText) return;
+
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "c") {
+        const hasTextSelection = Boolean(window.getSelection()?.toString());
+        const hasSelectedNode =
+          nodesRef.current.some((n) => n.selected) ||
+          Boolean(selectedNodeIdRef.current);
+        if (!hasTextSelection && hasSelectedNode) {
+          e.preventDefault();
+          void handleCopyNodes();
+          return;
+        }
+      }
 
       if (e.code === "Space" && !e.repeat) {
         e.preventDefault();
@@ -1839,7 +3078,30 @@ export default function App() {
         return;
       }
 
+      if (!e.ctrlKey && !e.metaKey && !e.altKey) {
+        const lowerKey = e.key.toLowerCase();
+        if (lowerKey === "v") {
+          setToolMode("select");
+          return;
+        }
+        if (lowerKey === "h") {
+          setToolMode("pan");
+          return;
+        }
+      }
+
       if (e.key === "Escape") {
+        if (isReconnectingEdgeRef.current) {
+          e.preventDefault();
+          reconnectCancelledRef.current = true;
+          document.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
+          return;
+        }
+        if (isConnectingRef.current) {
+          e.preventDefault();
+          document.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
+          return;
+        }
         handleClearSelection();
         return;
       }
@@ -1876,63 +3138,171 @@ export default function App() {
       setSpacePressed(false);
     };
 
+    const onPaste = (e: ClipboardEvent) => {
+      if (e.defaultPrevented) return;
+      const target = e.target as HTMLElement | null;
+      const isEditingText =
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.isContentEditable);
+      if (isEditingText || target?.closest?.("[data-note-image-paste-zone]")) {
+        return;
+      }
+      const text = e.clipboardData?.getData("text/plain") ?? "";
+      const hasClipboardImage = Array.from(e.clipboardData?.items ?? []).some(
+        (item) => item.kind === "file" && item.type.startsWith("image/")
+      );
+      if (hasClipboardImage && !parseClipboardPayload(text)) {
+        return;
+      }
+      e.preventDefault();
+      handlePasteNodes(text);
+    };
+
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === NODE_CLIPBOARD_STORAGE_KEY) {
+        setClipboardPayload(loadStoredClipboard());
+      }
+    };
+
     window.addEventListener("keydown", onKeyDown);
     window.addEventListener("keyup", onKeyUp);
     window.addEventListener("blur", onWindowBlur);
+    window.addEventListener("paste", onPaste);
+    window.addEventListener("storage", onStorage);
     return () => {
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("keyup", onKeyUp);
       window.removeEventListener("blur", onWindowBlur);
+      window.removeEventListener("paste", onPaste);
+      window.removeEventListener("storage", onStorage);
     };
-  }, [handleSave, handleUndo, handleRedo, handleClearSelection, handleGroupSelected]);
+  }, [
+    handleSave,
+    handleUndo,
+    handleRedo,
+    handleClearSelection,
+    handleGroupSelected,
+    handleCopyNodes,
+    handlePasteNodes,
+  ]);
 
-  const handleCopyProjectForAi = useCallback(async () => {
-    if (!currentFilePath) {
+  const handleUpdateProjectAiConfig = useCallback(
+    (patch: Partial<ProjectAiConfig>) => {
+      const next: ProjectAiConfig = {
+        ...(projectAiConfigRef.current ?? {}),
+        ...patch,
+      };
+      projectAiConfigRef.current = next;
+      setProjectAiConfig(next);
+      markDirty();
+    },
+    [markDirty]
+  );
+
+  const handleOpenPluginMenu = useCallback(() => {
+    setExportMenuOpen(false);
+    setTemplatesMenuOpen(false);
+  }, []);
+
+  const ensureSavedForAi = useCallback(async () => {
+    if (!currentFilePathRef.current) {
       showToast("先点击「保存」生成本地 devmap.json，AI 就能直接读取啦！");
       await handleSave(false);
-      return;
+      return Boolean(currentFilePathRef.current);
     }
-    const prompt = buildAiPromptForProject(
+    return true;
+  }, [handleSave, showToast]);
+
+  const scopeLabels = useMemo(
+    () => scopeStack.map((frame) => frame.subsystemLabel),
+    [scopeStack]
+  );
+
+  const scopePathIds = useMemo(
+    () => scopeStack.map((frame) => frame.subsystemNodeId),
+    [scopeStack]
+  );
+
+  const selectNodeById = useCallback(
+    (nodeId: string) => {
+      const exists = nodesRef.current.some((n) => n.id === nodeId);
+      if (!exists) return;
+      setSelectedNodeId(nodeId);
+      fitView({ nodes: [{ id: nodeId }], duration: 250, padding: 0.45 });
+    },
+    [fitView]
+  );
+
+  const flushSaveForAi = useCallback(async (): Promise<string | null> => {
+    if (!currentFilePathRef.current || isDirty) {
+      await handleSave(false);
+    }
+    return currentFilePathRef.current;
+  }, [handleSave, isDirty]);
+
+  const pluginHost = useMemo<DevMapPluginHost>(
+    () => ({
+      filePath: currentFilePath,
+      projectName,
+      projectSummary,
+      projectAiConfig,
+      updateProjectAiConfig: handleUpdateProjectAiConfig,
+      nodes,
+      edges,
+      selectedNodes,
+      nextStepIds,
+      scopeLabels,
+      scopePathIds,
+      selectNodeById,
+      updateNode: handleUpdateNode,
+      flushSaveForAi,
+      showToast,
+      ensureSavedForAi,
+      menuCloseTick,
+      onOpenPluginMenu: handleOpenPluginMenu,
+    }),
+    [
       currentFilePath,
       projectName,
+      projectSummary,
+      projectAiConfig,
+      handleUpdateProjectAiConfig,
       nodes,
-      nextStepIds
-    );
-    await navigator.clipboard.writeText(prompt);
-    setCopiedAi(true);
-    showToast("已复制文件链接与 AI 协作指令，直接发给 AI 即可开干！");
-    setTimeout(() => setCopiedAi(false), 2000);
-  }, [currentFilePath, projectName, nodes, nextStepIds, handleSave, showToast]);
+      edges,
+      selectedNodes,
+      nextStepIds,
+      scopeLabels,
+      scopePathIds,
+      selectNodeById,
+      handleUpdateNode,
+      flushSaveForAi,
+      showToast,
+      ensureSavedForAi,
+      menuCloseTick,
+      handleOpenPluginMenu,
+    ]
+  );
 
-  const handleCopyNodeForAi = useCallback(
-    async (node: ModuleFlowNode) => {
-      const incomingLabels = edges
-        .filter((e) => e.target === node.id)
-        .map((e) => nodes.find((n) => n.id === e.source)?.data.label)
-        .filter((x): x is string => Boolean(x));
-      const outgoingLabels = edges
-        .filter((e) => e.source === node.id)
-        .map((e) => nodes.find((n) => n.id === e.target)?.data.label)
-        .filter((x): x is string => Boolean(x));
-
-      const prompt = buildAiPromptForNode(
-        currentFilePath,
-        projectName,
-        node,
-        incomingLabels,
-        outgoingLabels
-      );
-      await navigator.clipboard.writeText(prompt);
-      showToast(`已复制模块「${node.data.label}」给 AI`);
-    },
-    [currentFilePath, projectName, nodes, edges, showToast]
+  const firstInspectorPlugin = useMemo(
+    () => DEV_MAP_PLUGINS.find((p) => Boolean(p.renderInspectorSlot)),
+    []
+  );
+  const firstInspectorFooterPlugin = useMemo(
+    () => DEV_MAP_PLUGINS.find((p) => Boolean(p.renderInspectorFooterSlot)),
+    []
+  );
+  const firstInspectorNotesPlugin = useMemo(
+    () => DEV_MAP_PLUGINS.find((p) => Boolean(p.renderInspectorNotesSlot)),
+    []
   );
 
   const mainNodes = nodes.filter((n) => !n.data.archived && !n.data.isExperiment);
   const doneMainCount = mainNodes.filter((n) => n.data.status === "done").length;
 
   return (
-    <div className="flex h-screen w-screen flex-col overflow-hidden bg-[#F6F8FC] dark:bg-[#0B0D12]">
+    <div className="flex h-screen w-screen flex-col overflow-hidden bg-[#F8FAFC] dark:bg-[#0B0D12]">
       {/* Browser-style Multi-Blueprint Tab Bar */}
       <TabBar
         tabs={tabs}
@@ -1940,6 +3310,13 @@ export default function App() {
         onSelectTab={handleSelectTab}
         onCloseTab={handleCloseTab}
         onNewTab={handleNewTab}
+        buildInfo={buildInfo}
+        onRevealExe={() => {
+          if (!buildInfo?.exePath) return;
+          invoke("reveal_in_explorer", { path: buildInfo.exePath }).catch(
+            (err) => showToast(`定位程序失败：${String(err)}`)
+          );
+        }}
       />
 
       {/* Canvas Workspace */}
@@ -1947,491 +3324,450 @@ export default function App() {
         ref={canvasWrapperRef}
         onPointerDown={handleCanvasPointerDown}
         className={`relative flex-1 overflow-hidden ${
-          spacePressed ? "cad-pan-mode" : ""
+          effectivePanMode ? "cad-pan-mode" : ""
         }`}
       >
-        {/* Floating Top Bar */}
-        <header className="pointer-events-none absolute top-3 left-4 right-4 z-20 flex items-center justify-between gap-3">
-          {/* Left: Sidebar toggle + Project Identity */}
-          <div className="pointer-events-auto flex items-center gap-2.5 rounded-xl border border-slate-200 bg-white/92 px-3 py-2 shadow-lg backdrop-blur-md dark:border-[#23293B] dark:bg-[#121621]/92 dark:shadow-xl">
-            <button
-              type="button"
-              title="切换最近打开的项目列表"
-              onClick={() => setSidebarOpen((v) => !v)}
-              className={`rounded-lg p-2 transition ${
-                sidebarOpen
-                  ? "bg-indigo-500/15 text-indigo-600 dark:text-indigo-400"
-                  : "text-slate-500 hover:bg-slate-100 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-white/5 dark:hover:text-white"
-              }`}
-            >
-              <PanelLeft className="h-4 w-4" />
-            </button>
+        <SpatialCanvasProvider
+          edges={visibleEdges}
+          selectedNodeIds={highlightedFocusIds}
+          hoveredNodeId={hoveredNodeId}
+          onHoveredNodeIdChange={setHoveredNodeId}
+          toolMode={toolMode}
+          onToolModeChange={setToolMode}
+          minimapOpen={minimapOpen}
+          onMinimapOpenChange={setMinimapOpen}
+        >
+          {/* Floating Top Islands (Left: Identity + Breadcrumbs, Right: File / AI / Theme) */}
+          <FloatingTopIslands
+            sidebarOpen={sidebarOpen}
+            onToggleSidebar={() => setSidebarOpen((v) => !v)}
+            projectName={projectName}
+            editingProjectName={editingProjectName}
+            onStartEditProjectName={() => setEditingProjectName(true)}
+            onChangeProjectName={(name) => {
+              setProjectName(name);
+              markDirty();
+            }}
+            onFinishEditProjectName={() => setEditingProjectName(false)}
+            doneMainCount={doneMainCount}
+            totalMainCount={mainNodes.length}
+            currentFilePath={currentFilePath}
+            onRevealCurrentFile={() => {
+              if (!currentFilePath) return;
+              invoke("reveal_in_explorer", {
+                path: currentFilePath,
+              }).catch((err) => showToast(`定位文件失败：${String(err)}`));
+            }}
+            scopeCrumbs={scopeStack.map((frame) => ({
+              id: frame.subsystemNodeId,
+              label: frame.subsystemLabel,
+            }))}
+            onNavigateScope={handleNavigateScope}
+            isDirty={isDirty}
+            onOpenFile={handleOpenFile}
+            onSave={(forceSaveAs) => void handleSave(Boolean(forceSaveAs))}
+            exportMenuOpen={exportMenuOpen}
+            onToggleExportMenu={() => {
+              setExportMenuOpen((v) => !v);
+              setTemplatesMenuOpen(false);
+              setMenuCloseTick((t) => t + 1);
+            }}
+            onCloseExportMenu={() => setExportMenuOpen(false)}
+            onExportPng={handleExportPng}
+            onExportMarkdown={handleExportMarkdown}
+            pluginToolbarSlot={DEV_MAP_PLUGINS.map((plugin) =>
+              plugin.renderToolbarSlot ? (
+                <Fragment key={plugin.id}>
+                  {plugin.renderToolbarSlot(pluginHost)}
+                </Fragment>
+              ) : null
+            )}
+            archivedCount={archivedCount}
+            showArchived={showArchived}
+            onToggleShowArchived={() => setShowArchived((v) => !v)}
+            isDark={isDark}
+            onToggleTheme={() => setIsDark((d) => !d)}
+          />
 
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-indigo-500/15 text-indigo-600 dark:bg-indigo-500/20 dark:text-indigo-400">
-              <Compass className="h-4.5 w-4.5" />
+          {/* Toast Notification */}
+          {toast && (
+            <div className="pointer-events-none absolute top-[68px] left-1/2 z-30 flex -translate-x-1/2 items-center gap-2 rounded-full border border-indigo-500/30 bg-white/95 px-4 py-1.5 text-xs font-medium text-indigo-700 shadow-lg backdrop-blur-xl dark:border-indigo-500/40 dark:bg-[#151B2B]/95 dark:text-indigo-100">
+              <Sparkles className="h-3.5 w-3.5 text-indigo-500 dark:text-indigo-400" />
+              {toast}
             </div>
+          )}
 
-            <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                {editingProjectName ? (
-                  <input
-                    autoFocus
-                    value={projectName}
-                    onChange={(e) => {
-                      setProjectName(e.target.value);
-                      markDirty();
-                    }}
-                    onBlur={() => setEditingProjectName(false)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") setEditingProjectName(false);
-                    }}
-                    className="w-40 rounded border border-indigo-500 bg-slate-50 px-1.5 py-0.5 text-sm font-semibold text-slate-900 outline-none dark:bg-[#0B0D12] dark:text-white"
-                  />
-                ) : (
-                  <h1
-                    onDoubleClick={() => setEditingProjectName(true)}
-                    title="双击修改项目名称"
-                    className="cursor-text truncate text-sm font-semibold text-slate-800 dark:text-slate-100"
-                  >
-                    {projectName}
-                  </h1>
-                )}
+          {/* Multi-selection Floating Action Bar (stacked above bottom dock) */}
+          {selectedNodes.length > 1 && (
+            <div className="pointer-events-auto absolute bottom-[72px] left-1/2 z-30 flex -translate-x-1/2 items-center gap-2 rounded-2xl border border-indigo-500/30 bg-white/95 px-3.5 py-2 text-xs shadow-2xl backdrop-blur-xl dark:border-indigo-400/35 dark:bg-[#141A29]/95">
+              <span className="font-semibold text-indigo-600 dark:text-indigo-300">
+                已选中 {selectedNodes.length} 个模块
+              </span>
+              <span className="text-[11px] text-slate-400 dark:text-slate-500">
+                拖动任意已选卡片即可整体移动
+              </span>
 
-                <span className="rounded-md bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700 dark:text-emerald-300">
-                  进度 {doneMainCount}/{mainNodes.length}
-                </span>
-
-                {currentFilePath && (
-                  <span
-                    title={`正在实时监听：${currentFilePath}`}
-                    className="inline-flex items-center gap-1 rounded-md bg-sky-500/15 px-1.5 py-0.5 text-[10px] font-medium text-sky-700 dark:text-sky-300"
-                  >
-                    <Radio className="h-2.5 w-2.5 animate-pulse" />
-                    热监听中
-                  </span>
-                )}
-              </div>
-              <p className="max-w-[300px] truncate text-[11px] text-slate-500 dark:text-slate-400">
-                {currentFilePath
-                  ? currentFilePath
-                  : "未绑定本地文件 · 点击「保存」创建 devmap.json"}
-              </p>
-            </div>
-          </div>
-
-          {/* Right: Primary Actions */}
-          <div className="pointer-events-auto relative flex items-center gap-1 rounded-xl border border-slate-200 bg-white/92 p-1.5 shadow-lg backdrop-blur-md dark:border-[#23293B] dark:bg-[#121621]/92 dark:shadow-xl">
-            <button
-              type="button"
-              onClick={handleAddNode}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-500 px-3 py-1.5 text-xs font-medium text-white shadow-sm transition hover:bg-indigo-400 active:scale-[0.98]"
-            >
-              <Plus className="h-3.5 w-3.5" />
-              新建模块
-            </button>
-
-            <button
-              type="button"
-              title="一键自动整齐排版（主线分层 + 实验分支归位）"
-              onClick={handleAutoLayout}
-              className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-white/5 dark:hover:text-white"
-            >
-              <LayoutGrid className="h-3.5 w-3.5" />
-              自动排版
-            </button>
-
-            <div className="mx-0.5 h-5 w-px bg-slate-200 dark:bg-[#23293B]" />
-
-            <button
-              type="button"
-              title="撤销 (Ctrl+Z)"
-              disabled={past.length === 0}
-              onClick={handleUndo}
-              className="rounded-lg p-1.5 text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 disabled:cursor-not-allowed disabled:opacity-35 dark:text-slate-400 dark:hover:bg-white/5 dark:hover:text-white"
-            >
-              <Undo2 className="h-3.5 w-3.5" />
-            </button>
-
-            <button
-              type="button"
-              title="重做 (Ctrl+Y)"
-              disabled={future.length === 0}
-              onClick={handleRedo}
-              className="rounded-lg p-1.5 text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 disabled:cursor-not-allowed disabled:opacity-35 dark:text-slate-400 dark:hover:bg-white/5 dark:hover:text-white"
-            >
-              <Redo2 className="h-3.5 w-3.5" />
-            </button>
-
-            <div className="mx-0.5 h-5 w-px bg-slate-200 dark:bg-[#23293B]" />
-
-            <button
-              type="button"
-              onClick={handleOpenFile}
-              className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-white/5 dark:hover:text-white"
-            >
-              <FolderOpen className="h-3.5 w-3.5" />
-              打开
-            </button>
-
-            <button
-              type="button"
-              onClick={() => handleSave(false)}
-              className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-white/5 dark:hover:text-white"
-            >
-              <Save className="h-3.5 w-3.5" />
-              {isDirty ? "保存*" : "保存"}
-            </button>
-
-            {/* Export dropdown */}
-            <div className="relative">
               <button
                 type="button"
-                title="导出高清 PNG 图片或 Markdown 项目大纲"
-                onClick={() => setExportMenuOpen((v) => !v)}
-                className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-white/5 dark:hover:text-white"
+                title="将所选模块合并为一个子系统大节点 (Ctrl+G)"
+                onClick={handleGroupSelected}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-500 px-2.5 py-1 text-[11px] font-semibold text-white shadow-sm transition hover:bg-indigo-400"
               >
-                <Download className="h-3.5 w-3.5" />
-                导出
+                <Layers className="h-3 w-3" />
+                合并为模块组 (Ctrl+G)
               </button>
 
-              {exportMenuOpen && (
-                <div className="absolute right-0 mt-2 w-48 overflow-hidden rounded-xl border border-slate-200 bg-white p-1.5 shadow-2xl dark:border-[#23293B] dark:bg-[#141926]">
-                  <button
-                    type="button"
-                    onClick={handleExportPng}
-                    className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-medium text-slate-700 transition hover:bg-indigo-50 hover:text-indigo-700 dark:text-slate-200 dark:hover:bg-indigo-500/15 dark:hover:text-indigo-200"
-                  >
-                    <ImageIcon className="h-3.5 w-3.5 text-indigo-500" />
-                    导出高清 PNG 全景图
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleExportMarkdown}
-                    className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-medium text-slate-700 transition hover:bg-indigo-50 hover:text-indigo-700 dark:text-slate-200 dark:hover:bg-indigo-500/15 dark:hover:text-indigo-200"
-                  >
-                    <FileText className="h-3.5 w-3.5 text-emerald-500" />
-                    导出 Markdown 大纲
-                  </button>
-                </div>
-              )}
-            </div>
-
-            <button
-              type="button"
-              onClick={handleCopyProjectForAi}
-              title="复制 devmap.json 文件链接与项目上下文，直接发给反重力 / ChatGPT / DSH"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-500/35 bg-indigo-50 px-2.5 py-1.5 text-xs font-medium text-indigo-700 transition hover:bg-indigo-100 dark:border-indigo-500/40 dark:bg-indigo-500/15 dark:text-indigo-200 dark:hover:bg-indigo-500/25"
-            >
-              {copiedAi ? (
-                <>
-                  <Check className="h-3.5 w-3.5 text-emerald-500 dark:text-emerald-400" />
-                  已复制给 AI
-                </>
-              ) : (
-                <>
-                  <Copy className="h-3.5 w-3.5" />
-                  发给 AI 开发
-                </>
-              )}
-            </button>
-
-            {archivedCount > 0 && (
               <button
                 type="button"
-                onClick={() => setShowArchived((v) => !v)}
-                className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium transition ${
-                  showArchived
-                    ? "bg-amber-500/20 text-amber-700 dark:text-amber-300"
-                    : "text-slate-500 hover:bg-slate-100 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-white/5 dark:hover:text-slate-200"
+                title="复制所选节点（可跨项目按 Ctrl+V 粘贴）"
+                onClick={() => void handleCopyNodes()}
+                className="inline-flex items-center gap-1 rounded-lg bg-indigo-500/12 px-2.5 py-1 text-[11px] font-semibold text-indigo-700 transition hover:bg-indigo-500/20 dark:bg-indigo-500/20 dark:text-indigo-200 dark:hover:bg-indigo-500/30"
+              >
+                <Copy className="h-3 w-3" />
+                复制 (Ctrl+C)
+              </button>
+
+              <button
+                type="button"
+                title="将所选节点收藏到常用节点库"
+                onClick={() => handleSaveNodesToTemplates()}
+                className="inline-flex items-center gap-1 rounded-lg bg-slate-100 px-2.5 py-1 text-[11px] font-medium text-slate-700 transition hover:bg-slate-200 dark:bg-white/10 dark:text-slate-200 dark:hover:bg-white/15"
+              >
+                <Bookmark className="h-3 w-3" />
+                存为常用
+              </button>
+
+              {DEV_MAP_PLUGINS.map((plugin) =>
+                plugin.renderMultiSelectSlot ? (
+                  <Fragment key={plugin.id}>
+                    {plugin.renderMultiSelectSlot(pluginHost)}
+                  </Fragment>
+                ) : null
+              )}
+
+              <div className="mx-1 h-4 w-px bg-slate-200 dark:bg-[#262F45]" />
+
+              <div className="flex items-center gap-1">
+                {STATUS_ORDER.map((st) => (
+                  <button
+                    key={st}
+                    type="button"
+                    title={`批量设为「${STATUS_META[st].label}」`}
+                    onClick={() => handleBatchStatus(st)}
+                    className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-white/10 dark:hover:text-white"
+                  >
+                    <span className={`h-1.5 w-1.5 rounded-full ${STATUS_META[st].dotClass}`} />
+                    {STATUS_META[st].label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="mx-1 h-4 w-px bg-slate-200 dark:bg-[#262F45]" />
+
+              <button
+                type="button"
+                title="批量删除所选模块"
+                onClick={handleBatchDelete}
+                className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium text-rose-600 transition hover:bg-rose-500/15 dark:text-rose-400"
+              >
+                <Trash2 className="h-3 w-3" />
+                删除
+              </button>
+
+              <button
+                type="button"
+                title="取消多选 (Esc)"
+                onClick={handleClearSelection}
+                className="rounded-md p-1 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-white/10 dark:hover:text-white"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          )}
+
+          {/* CAD Bidirectional Selection Box Overlay */}
+          {cadBox && (
+            <div
+              className="pointer-events-none absolute z-30"
+              style={{
+                left: Math.min(cadBox.startX, cadBox.currentX),
+                top: Math.min(cadBox.startY, cadBox.currentY),
+                width: Math.abs(cadBox.currentX - cadBox.startX),
+                height: Math.abs(cadBox.currentY - cadBox.startY),
+                border: cadBox.isCrossing
+                  ? "1.5px dashed #10b981"
+                  : "1.5px solid #3b82f6",
+                backgroundColor: cadBox.isCrossing
+                  ? "rgba(16, 185, 129, 0.14)"
+                  : "rgba(59, 130, 246, 0.14)",
+                borderRadius: "4px",
+              }}
+            >
+              <div
+                className={`absolute -top-6 left-0 whitespace-nowrap rounded px-1.5 py-0.5 text-[10px] font-medium shadow-sm ${
+                  cadBox.isCrossing
+                    ? "bg-emerald-500 text-white"
+                    : "bg-blue-500 text-white"
                 }`}
               >
-                <Archive className="h-3.5 w-3.5" />
-                已归档 ({archivedCount})
-              </button>
-            )}
-
-            <button
-              type="button"
-              title={isDark ? "切换为浅色主题" : "切换为深色主题"}
-              onClick={() => setIsDark((d) => !d)}
-              className="rounded-lg p-1.5 text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-white/5 dark:hover:text-white"
-            >
-              {isDark ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
-            </button>
-
-            <button
-              type="button"
-              title="适配全局"
-              onClick={() => fitView({ padding: 0.25, duration: 300 })}
-              className="rounded-lg p-1.5 text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-white/5 dark:hover:text-white"
-            >
-              <Maximize2 className="h-3.5 w-3.5" />
-            </button>
-          </div>
-        </header>
-
-        {/* Simulink-style Subsystem Scope Breadcrumb Bar */}
-        {scopeStack.length > 0 && (
-          <div className="pointer-events-auto absolute top-[68px] left-4 z-20 flex items-center gap-1.5 rounded-xl border border-violet-500/35 bg-white/95 px-3 py-1.5 text-xs shadow-lg backdrop-blur-md dark:border-violet-400/35 dark:bg-[#171429]/95">
-            <button
-              type="button"
-              onClick={() => handleNavigateScope(scopeStack.length - 1)}
-              className="inline-flex items-center gap-1 rounded-lg bg-violet-500/15 px-2 py-1 text-[11px] font-medium text-violet-700 transition hover:bg-violet-500/25 dark:text-violet-200"
-            >
-              <ArrowLeft className="h-3 w-3" />
-              返回上一级
-            </button>
-
-            <div className="mx-1 h-4 w-px bg-violet-300/40 dark:bg-violet-500/30" />
-
-            <button
-              type="button"
-              onClick={() => handleNavigateScope(0)}
-              className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-white/10 dark:hover:text-white"
-            >
-              <Home className="h-3 w-3" />
-              主蓝图
-            </button>
-
-            {scopeStack.map((frame, idx) => {
-              const isLast = idx === scopeStack.length - 1;
-              return (
-                <div key={frame.subsystemNodeId} className="flex items-center gap-1">
-                  <ChevronRight className="h-3 w-3 text-slate-400" />
-                  {isLast ? (
-                    <span className="inline-flex items-center gap-1 rounded bg-violet-500/15 px-2 py-0.5 text-[11px] font-semibold text-violet-700 dark:text-violet-200">
-                      <Layers className="h-3 w-3" />
-                      {frame.subsystemLabel}
-                    </span>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => handleNavigateScope(idx + 1)}
-                      className="rounded px-1.5 py-0.5 text-[11px] font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-white/10 dark:hover:text-white"
-                    >
-                      {frame.subsystemLabel}
-                    </button>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        )}
-
-        {/* Toast Notification */}
-        {toast && (
-          <div className="pointer-events-none absolute top-[72px] left-1/2 z-30 flex -translate-x-1/2 items-center gap-2 rounded-full border border-indigo-500/35 bg-white/95 px-4 py-2 text-xs font-medium text-indigo-700 shadow-xl backdrop-blur-md dark:border-indigo-500/40 dark:bg-[#151B2B]/95 dark:text-indigo-100">
-            <Sparkles className="h-3.5 w-3.5 text-indigo-500 dark:text-indigo-400" />
-            {toast}
-          </div>
-        )}
-
-        {/* Multi-selection Floating Action Bar */}
-        {selectedNodes.length > 1 && (
-          <div className="pointer-events-auto absolute bottom-12 left-1/2 z-30 flex -translate-x-1/2 items-center gap-2 rounded-2xl border border-indigo-500/35 bg-white/95 px-3.5 py-2 text-xs shadow-2xl backdrop-blur-md dark:border-indigo-400/35 dark:bg-[#141A29]/95">
-            <span className="font-semibold text-indigo-600 dark:text-indigo-300">
-              已选中 {selectedNodes.length} 个模块
-            </span>
-            <span className="text-[11px] text-slate-400 dark:text-slate-500">
-              拖动任意已选卡片即可整体移动
-            </span>
-
-            <button
-              type="button"
-              title="将所选模块合并为一个子系统大节点 (Ctrl+G)"
-              onClick={handleGroupSelected}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-violet-600 px-2.5 py-1 text-[11px] font-semibold text-white shadow-sm transition hover:bg-violet-500"
-            >
-              <Layers className="h-3 w-3" />
-              合并为模块组 (Ctrl+G)
-            </button>
-
-            <div className="mx-1 h-4 w-px bg-slate-200 dark:bg-[#262F45]" />
-
-            <div className="flex items-center gap-1">
-              {STATUS_ORDER.map((st) => (
-                <button
-                  key={st}
-                  type="button"
-                  title={`批量设为「${STATUS_META[st].label}」`}
-                  onClick={() => handleBatchStatus(st)}
-                  className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-white/10 dark:hover:text-white"
-                >
-                  <span className={`h-1.5 w-1.5 rounded-full ${STATUS_META[st].dotClass}`} />
-                  {STATUS_META[st].label}
-                </button>
-              ))}
+                {cadBox.isCrossing
+                  ? `交叉框选（碰触即选）· ${cadBox.hitCount}`
+                  : `窗口框选（完全包含）· ${cadBox.hitCount}`}
+              </div>
             </div>
+          )}
 
-            <div className="mx-1 h-4 w-px bg-slate-200 dark:bg-[#262F45]" />
-
-            <button
-              type="button"
-              title="批量删除所选模块"
-              onClick={handleBatchDelete}
-              className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium text-rose-600 transition hover:bg-rose-500/15 dark:text-rose-400"
-            >
-              <Trash2 className="h-3 w-3" />
-              删除
-            </button>
-
-            <button
-              type="button"
-              title="取消多选 (Esc)"
-              onClick={handleClearSelection}
-              className="rounded-md p-1 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-white/10 dark:hover:text-white"
-            >
-              <X className="h-3.5 w-3.5" />
-            </button>
-          </div>
-        )}
-
-        {/* CAD Bidirectional Selection Box Overlay */}
-        {cadBox && (
-          <div
-            className="pointer-events-none absolute z-30"
-            style={{
-              left: Math.min(cadBox.startX, cadBox.currentX),
-              top: Math.min(cadBox.startY, cadBox.currentY),
-              width: Math.abs(cadBox.currentX - cadBox.startX),
-              height: Math.abs(cadBox.currentY - cadBox.startY),
-              border: cadBox.isCrossing
-                ? "1.5px dashed #10b981"
-                : "1.5px solid #3b82f6",
-              backgroundColor: cadBox.isCrossing
-                ? "rgba(16, 185, 129, 0.14)"
-                : "rgba(59, 130, 246, 0.14)",
-              borderRadius: "4px",
-            }}
-          >
-            <div
-              className={`absolute -top-6 left-0 whitespace-nowrap rounded px-1.5 py-0.5 text-[10px] font-medium shadow-sm ${
-                cadBox.isCrossing
-                  ? "bg-emerald-500 text-white"
-                  : "bg-blue-500 text-white"
-              }`}
-            >
-              {cadBox.isCrossing
-                ? `交叉框选（碰触即选）· ${cadBox.hitCount}`
-                : `窗口框选（完全包含）· ${cadBox.hitCount}`}
+          {/* Contextual reconnect-edge hint (only shown while dragging an edge endpoint) */}
+          {isReconnectingEdge && (
+            <div className="pointer-events-none absolute bottom-[72px] left-1/2 z-20 -translate-x-1/2 whitespace-nowrap rounded-full border border-rose-400/70 bg-rose-50/95 px-4 py-1.5 text-[11px] font-medium text-rose-700 shadow-lg backdrop-blur-xl dark:border-rose-500/60 dark:bg-rose-950/90 dark:text-rose-200">
+              松开空白处即可直接拽掉断开连线 · 拖到其他节点端口可改连 · Esc 取消
             </div>
-          </div>
-        )}
+          )}
 
-        {/* Subtle bottom-center hint */}
-        <div className="pointer-events-none absolute bottom-4 left-1/2 z-10 -translate-x-1/2 whitespace-nowrap rounded-full border border-slate-200 bg-white/85 px-4 py-1.5 text-[11px] text-slate-500 backdrop-blur-md dark:border-[#23293B] dark:bg-[#121621]/85 dark:text-slate-400">
-          CAD 框选：左键左→右蓝框全包 / 右→左绿框碰触即选 · 中键/右键/空格+左键平移画布 · 选中后直接整体拖动
-        </div>
+          {/* Main Infinite Canvas */}
+          <ReconnectingEdgeContext.Provider value={isReconnectingEdge}>
+            <ReactFlow
+              nodes={visibleNodes}
+              edges={visibleEdges}
+              nodeTypes={nodeTypes}
+              edgeTypes={edgeTypes}
+              minZoom={0.2}
+              maxZoom={2.2}
+              edgesReconnectable
+              reconnectRadius={11}
+              connectionDragThreshold={5}
+              isValidConnection={isValidConnection}
+              connectionLineComponent={FlowConnectionLine}
+              onConnectStart={handleConnectStart}
+              onConnectEnd={handleConnectEnd}
+              onReconnectStart={handleReconnectStart}
+              onReconnect={handleReconnect}
+              onReconnectEnd={handleReconnectEnd}
+              panOnDrag={effectivePanMode ? [0, 1, 2] : [1, 2]}
+              selectionOnDrag={false}
+              multiSelectionKeyCode={["Shift", "Control", "Meta"]}
+              onNodeDragStart={() => pushHistory()}
+              onSelectionDragStart={() => pushHistory()}
+              onPaneContextMenu={(e) => e.preventDefault()}
+              onNodeMouseEnter={(_e, node) => setHoveredNodeId(node.id)}
+              onNodeMouseLeave={() => setHoveredNodeId(null)}
+              onNodesChange={(changes) => {
+                const removedIds = changes
+                  .filter((c) => c.type === "remove")
+                  .map((c) => c.id);
+                if (removedIds.length > 0) {
+                  pushHistory();
+                  markDirty();
+                  setSelectedNodeId((curr) =>
+                    curr && removedIds.includes(curr) ? null : curr
+                  );
+                  setHoveredNodeId((curr) =>
+                    curr && removedIds.includes(curr) ? null : curr
+                  );
+                }
+                onNodesChange(changes);
+                if (changes.some((c) => c.type === "position" && c.dragging === false)) {
+                  markDirty();
+                }
+              }}
+              onEdgesChange={(changes) => {
+                if (changes.some((c) => c.type === "remove")) {
+                  pushHistory();
+                  markDirty();
+                }
+                onEdgesChange(changes);
+              }}
+              onConnect={onConnect}
+              onSelectionChange={({ nodes: selNodes }) => {
+                if (selNodes.length === 1) {
+                  setSelectedNodeId(selNodes[0].id);
+                } else {
+                  setSelectedNodeId(null);
+                }
+              }}
+              onNodeClick={(_e, node) => {
+                setExportMenuOpen(false);
+                setTemplatesMenuOpen(false);
+                setMenuCloseTick((t) => t + 1);
+                if (!(_e.shiftKey || _e.ctrlKey || _e.metaKey)) {
+                  setSelectedNodeId(node.id);
+                }
+              }}
+              onPaneClick={() => {
+                if (justBoxSelectedRef.current) return;
+                setSelectedNodeId(null);
+                setHoveredNodeId(null);
+                setExportMenuOpen(false);
+                setTemplatesMenuOpen(false);
+                setMenuCloseTick((t) => t + 1);
+              }}
+              onMoveEnd={() => {
+                schedulePersistSession(260);
+              }}
+              fitViewOptions={{ padding: 0.28 }}
+              deleteKeyCode={["Backspace", "Delete"]}
+              proOptions={{ hideAttribution: true }}
+            >
+              <Background
+                variant={BackgroundVariant.Dots}
+                gap={24}
+                size={1.15}
+                color={isDark ? "#1E2536" : "#CBD5E1"}
+              />
+              {minimapOpen && (
+                <MiniMap
+                  position="bottom-left"
+                  nodeColor={(n) => {
+                    const data = n.data as {
+                      isExperiment?: boolean;
+                      status?: string;
+                    };
+                    if (data?.status === "done") return "#10B981";
+                    if (data?.status === "in_progress") return "#38BDF8";
+                    if (data?.status === "blocked") return "#F43F5E";
+                    if (data?.isExperiment) return "#F59E0B";
+                    return isDark ? "#475569" : "#94A3B8";
+                  }}
+                  maskColor={
+                    isDark
+                      ? "rgba(11, 13, 18, 0.72)"
+                      : "rgba(241, 245, 249, 0.72)"
+                  }
+                  pannable
+                  zoomable
+                />
+              )}
+            </ReactFlow>
+          </ReconnectingEdgeContext.Provider>
 
-        {/* Main Infinite Canvas */}
-        <ReactFlow
-          nodes={visibleNodes}
-          edges={visibleEdges}
-          nodeTypes={nodeTypes}
-          edgeTypes={edgeTypes}
-          panOnDrag={spacePressed ? [0, 1, 2] : [1, 2]}
-          selectionOnDrag={false}
-          multiSelectionKeyCode={["Shift", "Control", "Meta"]}
-          onNodeDragStart={() => pushHistory()}
-          onSelectionDragStart={() => pushHistory()}
-          onPaneContextMenu={(e) => e.preventDefault()}
-          onNodesChange={(changes) => {
-            const removedIds = changes
-              .filter((c) => c.type === "remove")
-              .map((c) => c.id);
-            if (removedIds.length > 0) {
-              pushHistory();
-              markDirty();
-              setSelectedNodeId((curr) =>
-                curr && removedIds.includes(curr) ? null : curr
-              );
-            }
-            onNodesChange(changes);
-            if (changes.some((c) => c.type === "position" && c.dragging === false)) {
-              markDirty();
-            }
-          }}
-          onEdgesChange={(changes) => {
-            if (changes.some((c) => c.type === "remove")) {
-              pushHistory();
-              markDirty();
-            }
-            onEdgesChange(changes);
-          }}
-          onConnect={onConnect}
-          onSelectionChange={({ nodes: selNodes }) => {
-            if (selNodes.length === 1) {
-              setSelectedNodeId(selNodes[0].id);
-            } else {
-              setSelectedNodeId(null);
-            }
-          }}
-          onNodeClick={(_e, node) => {
-            setExportMenuOpen(false);
-            if (!(_e.shiftKey || _e.ctrlKey || _e.metaKey)) {
-              setSelectedNodeId(node.id);
-            }
-          }}
-          onPaneClick={() => {
-            if (justBoxSelectedRef.current) return;
-            setSelectedNodeId(null);
-            setExportMenuOpen(false);
-          }}
-          fitView
-          fitViewOptions={{ padding: 0.28 }}
-          deleteKeyCode={["Backspace", "Delete"]}
-          proOptions={{ hideAttribution: true }}
-        >
-          <Background
-            variant={BackgroundVariant.Dots}
-            gap={22}
-            size={1.2}
-            color={isDark ? "#232B3E" : "#CBD5E1"}
-          />
-          <Controls showInteractive={false} />
-          <MiniMap
-            nodeColor={(n) => {
-              const data = n.data as { isExperiment?: boolean; status?: string };
-              if (data?.isExperiment) return "#F59E0B";
-              if (data?.status === "done") return "#10B981";
-              if (data?.status === "in_progress") return "#38BDF8";
-              if (data?.status === "blocked") return "#F43F5E";
-              return "#6366F1";
+          {/* Bottom-Center Floating Action Dock */}
+          <FloatingBottomDock
+            toolMode={toolMode}
+            spacePressed={spacePressed}
+            onChangeToolMode={setToolMode}
+            onAddNode={handleAddNode}
+            templatesMenuOpen={templatesMenuOpen}
+            templatesCount={nodeTemplates.length}
+            onToggleTemplatesMenu={() => {
+              setTemplatesMenuOpen((v) => !v);
+              setExportMenuOpen(false);
+              setMenuCloseTick((t) => t + 1);
             }}
-            maskColor={
-              isDark ? "rgba(11, 13, 18, 0.72)" : "rgba(241, 245, 249, 0.75)"
+            templatesPopover={
+              <NodeTemplatesPopover
+                placement="top"
+                templates={nodeTemplates}
+                clipboardPayload={clipboardPayload}
+                resetStatusOnInsert={resetStatusOnInsert}
+                onToggleResetStatus={setResetStatusOnInsert}
+                onInsertTemplate={handleInsertTemplate}
+                onDeleteTemplate={handleDeleteTemplate}
+                onPasteClipboard={() => handlePasteNodes()}
+                onClose={() => setTemplatesMenuOpen(false)}
+              />
             }
-            pannable
-            zoomable
+            onAutoLayout={handleAutoLayout}
+            canUndo={past.length > 0}
+            canRedo={future.length > 0}
+            onUndo={handleUndo}
+            onRedo={handleRedo}
           />
-        </ReactFlow>
 
-        {/* Left Recent Projects Sidebar */}
-        {sidebarOpen && (
-          <RecentProjectsSidebar
-            recentProjects={recentProjects}
-            currentFilePath={currentFilePath}
-            onSelectProject={loadFromPath}
-            onRemoveProject={handleRemoveRecent}
-            onNewProject={handleNewTab}
-            onClose={() => setSidebarOpen(false)}
+          {/* Bottom-Left Floating Zoom & MiniMap Island */}
+          <FloatingZoomMinimapIsland
+            minimapOpen={minimapOpen}
+            onToggleMinimap={handleToggleMinimap}
           />
-        )}
 
-        {/* Right Slide-out Inspector Drawer */}
-        {selectedNode && (
-          <NodeInspector
-            node={selectedNode}
-            onClose={() => setSelectedNodeId(null)}
-            onUpdateNode={handleUpdateNode}
-            onBranchExperiment={handleBranchExperiment}
-            onPromoteExperiment={handlePromoteExperiment}
-            onEnterSubsystem={handleEnterSubsystem}
-            onUngroupSubsystem={handleUngroupSubsystem}
-            onCopyNodeForAi={handleCopyNodeForAi}
-            onDeleteNode={handleDelete}
-          />
-        )}
+          {/* Left Recent Projects Sidebar */}
+          {sidebarOpen && (
+            <RecentProjectsSidebar
+              recentProjects={recentProjects}
+              currentFilePath={currentFilePath}
+              onSelectProject={loadFromPath}
+              onRemoveProject={handleRemoveRecent}
+              onNewProject={handleNewTab}
+              onClose={() => setSidebarOpen(false)}
+            />
+          )}
+
+          {/* Right Slide-out Inspector Drawer */}
+          {selectedNode &&
+            (firstInspectorPlugin?.renderInspectorSlot ? (
+              firstInspectorPlugin.renderInspectorSlot(
+                pluginHost,
+                selectedNode,
+                {
+                  onClose: () => setSelectedNodeId(null),
+                  onUpdateNode: handleUpdateNode,
+                  onBranchExperiment: handleBranchExperiment,
+                  onPromoteExperiment: handlePromoteExperiment,
+                  onEnterSubsystem: handleEnterSubsystem,
+                  onUngroupSubsystem: handleUngroupSubsystem,
+                  onCopyNodeToClipboard: (n) => void handleCopyNodes([n]),
+                  onSaveNodeAsTemplate: (n) => handleSaveNodesToTemplates([n]),
+                  renderNotesSlot:
+                    firstInspectorNotesPlugin?.renderInspectorNotesSlot
+                      ? () =>
+                          firstInspectorNotesPlugin.renderInspectorNotesSlot!(
+                            pluginHost,
+                            selectedNode
+                          )
+                      : undefined,
+                  renderFooterSlot:
+                    firstInspectorFooterPlugin?.renderInspectorFooterSlot
+                      ? (trailingAction) =>
+                          firstInspectorFooterPlugin.renderInspectorFooterSlot!(
+                            pluginHost,
+                            selectedNode,
+                            trailingAction
+                          )
+                      : undefined,
+                  onDeleteNode: handleDelete,
+                }
+              )
+            ) : (
+              <NodeInspector
+                node={selectedNode}
+                onClose={() => setSelectedNodeId(null)}
+                onUpdateNode={handleUpdateNode}
+                onBranchExperiment={handleBranchExperiment}
+                onPromoteExperiment={handlePromoteExperiment}
+                onEnterSubsystem={handleEnterSubsystem}
+                onUngroupSubsystem={handleUngroupSubsystem}
+                onCopyNodeToClipboard={(n) => void handleCopyNodes([n])}
+                onSaveNodeAsTemplate={(n) => handleSaveNodesToTemplates([n])}
+                renderNotesSlot={
+                  firstInspectorNotesPlugin?.renderInspectorNotesSlot
+                    ? () =>
+                        firstInspectorNotesPlugin.renderInspectorNotesSlot!(
+                          pluginHost,
+                          selectedNode
+                        )
+                    : undefined
+                }
+                renderFooterSlot={
+                  firstInspectorFooterPlugin?.renderInspectorFooterSlot
+                    ? (trailingAction) =>
+                        firstInspectorFooterPlugin.renderInspectorFooterSlot!(
+                          pluginHost,
+                          selectedNode,
+                          trailingAction
+                        )
+                    : undefined
+                }
+                onDeleteNode={handleDelete}
+              />
+            ))}
+
+          {DEV_MAP_PLUGINS.map((plugin) =>
+            plugin.renderCanvasOverlaySlot ? (
+              <Fragment key={`${plugin.id}-overlay`}>
+                {plugin.renderCanvasOverlaySlot(pluginHost)}
+              </Fragment>
+            ) : null
+          )}
+        </SpatialCanvasProvider>
       </div>
     </div>
   );

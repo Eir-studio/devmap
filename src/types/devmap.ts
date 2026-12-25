@@ -1,4 +1,8 @@
 import { type Edge, type Node } from "@xyflow/react";
+import { normalizeUiMotionSpec } from "../plugins/ui-motion-kit/kits";
+import type { ProjectUiMotionSpec } from "../plugins/ui-motion-kit/types";
+import { normalizeNoteImages } from "../plugins/note-images/types";
+import type { NodeNoteImage } from "../plugins/note-images/types";
 
 export type NodeStatus = "todo" | "in_progress" | "done" | "blocked";
 
@@ -33,6 +37,7 @@ export type ModuleNodeData = {
   status: NodeStatus;
   checklist: ChecklistItem[];
   linkedFiles?: string[];
+  noteImages?: NodeNoteImage[];
   isExperiment?: boolean;
   archived?: boolean;
   subGraph?: RuntimeSubGraph;
@@ -40,6 +45,7 @@ export type ModuleNodeData = {
   isNextStep?: boolean;
   onRename?: (id: string, newLabel: string) => void;
   onDelete?: (id: string) => void;
+  onCopyNode?: (id: string) => void;
   onBranchExperiment?: (sourceId: string) => void;
   onCycleStatus?: (id: string) => void;
   onEnterSubsystem?: (id: string) => void;
@@ -56,6 +62,7 @@ export type PersistedNode = {
   status: NodeStatus;
   checklist: ChecklistItem[];
   linkedFiles?: string[];
+  noteImages?: NodeNoteImage[];
   isExperiment?: boolean;
   archived?: boolean;
   subGraph?: PersistedSubGraph;
@@ -68,6 +75,13 @@ export type PersistedEdge = {
   isExperiment?: boolean;
 };
 
+export type ProjectAiConfig = {
+  pluginArchitecture?: string;
+  verifyCommand?: string;
+  extraRules?: string;
+  uiMotionSpec?: ProjectUiMotionSpec;
+};
+
 export type DevMapFile = {
   version: string;
   aiGuide: string;
@@ -75,6 +89,7 @@ export type DevMapFile = {
     name: string;
     summary: string;
     updatedAt: string;
+    aiConfig?: ProjectAiConfig;
   };
   nodes: PersistedNode[];
   edges: PersistedEdge[];
@@ -85,6 +100,7 @@ export const STATUS_META: Record<
   {
     label: string;
     dotClass: string;
+    barClass: string;
     badgeClass: string;
     borderClass: string;
   }
@@ -92,24 +108,28 @@ export const STATUS_META: Record<
   todo: {
     label: "未开始",
     dotClass: "bg-slate-400",
+    barClass: "bg-slate-300 dark:bg-slate-600",
     badgeClass: "bg-slate-500/15 text-slate-600 dark:text-slate-300",
     borderClass: "border-[#262E44]",
   },
   in_progress: {
     label: "进行中",
     dotClass: "bg-sky-500 dark:bg-sky-400",
+    barClass: "bg-sky-500 dark:bg-sky-400",
     badgeClass: "bg-sky-500/15 text-sky-700 dark:text-sky-300",
     borderClass: "border-sky-500/50",
   },
   done: {
     label: "已完成",
     dotClass: "bg-emerald-500 dark:bg-emerald-400",
+    barClass: "bg-emerald-500 dark:bg-emerald-400",
     badgeClass: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300",
     borderClass: "border-emerald-500/45",
   },
   blocked: {
     label: "卡住了",
     dotClass: "bg-rose-500 dark:bg-rose-400",
+    barClass: "bg-rose-500 dark:bg-rose-400",
     badgeClass: "bg-rose-500/15 text-rose-700 dark:text-rose-300",
     borderClass: "border-rose-500/55",
   },
@@ -123,7 +143,31 @@ export const STATUS_ORDER: NodeStatus[] = [
 ];
 
 export const AI_GUIDE_TEXT =
-  "DevMap 项目蓝图文件。AI 可直接读取本文件了解模块依赖与当前进度，并在开发推进时更新节点的 status (todo | in_progress | done | blocked)、勾选 checklist、补充 description 或新增节点/连线。保存后 DevMap 桌面端会自动实时刷新画布。";
+  "DevMap 项目蓝图文件。AI 可直接读取本文件了解模块依赖与当前进度，若存在 project.aiConfig 请优先遵循其中的插件化与验证约定。在开发推进时请更新节点的 status (todo | in_progress | done | blocked)、勾选 checklist、补充 description，并将新增或修改的关键文件路径维护到 linkedFiles（或按需新增节点/连线）。保存后 DevMap 桌面端会自动实时刷新画布。";
+
+function normalizeProjectAiConfig(
+  cfg?: ProjectAiConfig
+): ProjectAiConfig | undefined {
+  if (!cfg || typeof cfg !== "object") return undefined;
+  const pluginArchitecture =
+    typeof cfg.pluginArchitecture === "string"
+      ? cfg.pluginArchitecture.trim()
+      : "";
+  const verifyCommand =
+    typeof cfg.verifyCommand === "string" ? cfg.verifyCommand.trim() : "";
+  const extraRules =
+    typeof cfg.extraRules === "string" ? cfg.extraRules.trim() : "";
+
+  const uiMotionSpec = normalizeUiMotionSpec(cfg.uiMotionSpec);
+
+  const normalized: ProjectAiConfig = {};
+  if (pluginArchitecture) normalized.pluginArchitecture = pluginArchitecture;
+  if (verifyCommand) normalized.verifyCommand = verifyCommand;
+  if (extraRules) normalized.extraRules = extraRules;
+  if (uiMotionSpec) normalized.uiMotionSpec = uiMotionSpec;
+
+  return Object.keys(normalized).length > 0 ? normalized : undefined;
+}
 
 export function makeEdgeStyle(isExperiment?: boolean): Partial<Edge> {
   return {
@@ -189,7 +233,7 @@ export function summarizeSubGraph(subGraph?: RuntimeSubGraph): {
   return { total, done, status };
 }
 
-function serializeNodes(nodes: ModuleFlowNode[]): PersistedNode[] {
+export function serializeNodes(nodes: ModuleFlowNode[]): PersistedNode[] {
   return nodes.map((n) => ({
     id: n.id,
     position: {
@@ -201,6 +245,9 @@ function serializeNodes(nodes: ModuleFlowNode[]): PersistedNode[] {
     status: n.data.status ?? "todo",
     checklist: n.data.checklist ?? [],
     linkedFiles: n.data.linkedFiles ?? [],
+    ...(n.data.noteImages && n.data.noteImages.length > 0
+      ? { noteImages: normalizeNoteImages(n.data.noteImages) }
+      : {}),
     isExperiment: Boolean(n.data.isExperiment),
     archived: Boolean(n.data.archived),
     ...(n.data.subGraph
@@ -217,7 +264,7 @@ function serializeNodes(nodes: ModuleFlowNode[]): PersistedNode[] {
   }));
 }
 
-function serializeEdges(edges: Edge[]): PersistedEdge[] {
+export function serializeEdges(edges: Edge[]): PersistedEdge[] {
   return edges.map((e) => ({
     id: e.id,
     source: e.source,
@@ -228,7 +275,7 @@ function serializeEdges(edges: Edge[]): PersistedEdge[] {
   }));
 }
 
-function deserializeNodes(persisted: PersistedNode[]): ModuleFlowNode[] {
+export function deserializeNodes(persisted: PersistedNode[]): ModuleFlowNode[] {
   return persisted.map((n, index) => ({
     id: n.id || `node-${index + 1}`,
     type: "module",
@@ -239,6 +286,9 @@ function deserializeNodes(persisted: PersistedNode[]): ModuleFlowNode[] {
       status: STATUS_ORDER.includes(n.status) ? n.status : "todo",
       checklist: Array.isArray(n.checklist) ? n.checklist : [],
       linkedFiles: Array.isArray(n.linkedFiles) ? n.linkedFiles : [],
+      ...(Array.isArray(n.noteImages) && n.noteImages.length > 0
+        ? { noteImages: normalizeNoteImages(n.noteImages) }
+        : {}),
       isExperiment: Boolean(n.isExperiment),
       archived: Boolean(n.archived),
       ...(n.subGraph && Array.isArray(n.subGraph.nodes)
@@ -256,7 +306,7 @@ function deserializeNodes(persisted: PersistedNode[]): ModuleFlowNode[] {
   }));
 }
 
-function deserializeEdges(persisted: PersistedEdge[]): Edge[] {
+export function deserializeEdges(persisted: PersistedEdge[]): Edge[] {
   return persisted.map((e, index) => ({
     id: e.id || `edge-${e.source}-${e.target}-${index}`,
     source: e.source,
@@ -269,8 +319,10 @@ export function serializeDevMap(
   projectName: string,
   projectSummary: string,
   nodes: ModuleFlowNode[],
-  edges: Edge[]
+  edges: Edge[],
+  projectAiConfig?: ProjectAiConfig
 ): DevMapFile {
+  const normalizedAiConfig = normalizeProjectAiConfig(projectAiConfig);
   return {
     version: "1.0",
     aiGuide: AI_GUIDE_TEXT,
@@ -278,6 +330,7 @@ export function serializeDevMap(
       name: projectName,
       summary: projectSummary,
       updatedAt: new Date().toISOString(),
+      ...(normalizedAiConfig ? { aiConfig: normalizedAiConfig } : {}),
     },
     nodes: serializeNodes(nodes),
     edges: serializeEdges(edges),
@@ -287,17 +340,19 @@ export function serializeDevMap(
 export function deserializeDevMap(raw: string): {
   projectName: string;
   projectSummary: string;
+  projectAiConfig?: ProjectAiConfig;
   nodes: ModuleFlowNode[];
   edges: Edge[];
 } {
   const parsed = JSON.parse(raw) as Partial<DevMapFile>;
   const projectName = parsed.project?.name || "未命名项目";
   const projectSummary = parsed.project?.summary || "";
+  const projectAiConfig = normalizeProjectAiConfig(parsed.project?.aiConfig);
 
   const nodes = deserializeNodes(parsed.nodes ?? []);
   const edges = deserializeEdges(parsed.edges ?? []);
 
-  return { projectName, projectSummary, nodes, edges };
+  return { projectName, projectSummary, projectAiConfig, nodes, edges };
 }
 
 export function buildAiPromptForProject(

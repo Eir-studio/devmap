@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import {
   X,
   Plus,
@@ -17,6 +17,7 @@ import {
   Layers,
   FolderInput,
   Ungroup,
+  BookmarkPlus,
 } from "lucide-react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { invoke } from "@tauri-apps/api/core";
@@ -27,6 +28,7 @@ import {
   type ModuleFlowNode,
   type NodeStatus,
 } from "../types/devmap";
+import type { NodeNoteImage } from "../plugins/note-images/types";
 
 type NodeInspectorProps = {
   node: ModuleFlowNode;
@@ -39,6 +41,7 @@ type NodeInspectorProps = {
       status: NodeStatus;
       checklist: ChecklistItem[];
       linkedFiles: string[];
+      noteImages: NodeNoteImage[];
       isExperiment: boolean;
       archived: boolean;
     }>
@@ -47,7 +50,11 @@ type NodeInspectorProps = {
   onPromoteExperiment: (id: string) => void;
   onEnterSubsystem?: (id: string) => void;
   onUngroupSubsystem?: (id: string) => void;
-  onCopyNodeForAi: (node: ModuleFlowNode) => void;
+  onCopyNodeToClipboard?: (node: ModuleFlowNode) => void;
+  onSaveNodeAsTemplate?: (node: ModuleFlowNode) => void;
+  onCopyNodeForAi?: (node: ModuleFlowNode) => void;
+  renderNotesSlot?: () => ReactNode;
+  renderFooterSlot?: (trailingAction: ReactNode) => ReactNode;
   onDeleteNode: (id: string) => void;
 };
 
@@ -59,7 +66,11 @@ export function NodeInspector({
   onPromoteExperiment,
   onEnterSubsystem,
   onUngroupSubsystem,
+  onCopyNodeToClipboard,
+  onSaveNodeAsTemplate,
   onCopyNodeForAi,
+  renderNotesSlot,
+  renderFooterSlot,
   onDeleteNode,
 }: NodeInspectorProps) {
   const [newItemText, setNewItemText] = useState("");
@@ -94,10 +105,21 @@ export function NodeInspector({
   };
 
   const handleCopy = () => {
-    onCopyNodeForAi(node);
+    onCopyNodeForAi?.(node);
     setCopied(true);
     setTimeout(() => setCopied(false), 1800);
   };
+
+  const deleteButton = (
+    <button
+      type="button"
+      title="删除此节点"
+      onClick={() => onDeleteNode(node.id)}
+      className="rounded-lg border border-rose-500/30 bg-rose-500/10 p-2 text-rose-500 transition hover:bg-rose-500/20 dark:text-rose-400"
+    >
+      <Trash2 className="h-4 w-4" />
+    </button>
+  );
 
   const linkedFiles = node.data.linkedFiles ?? [];
 
@@ -141,8 +163,8 @@ export function NodeInspector({
   };
 
   return (
-    <aside className="absolute top-20 right-4 bottom-4 z-20 flex w-[340px] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white/95 shadow-2xl backdrop-blur-xl dark:border-[#23293B] dark:bg-[#121621]/95">
-      <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3 dark:border-[#23293B]">
+    <aside className="absolute top-[68px] right-4 bottom-4 z-20 flex w-[340px] flex-col overflow-hidden rounded-2xl border border-slate-200/85 bg-white/92 shadow-[0_12px_36px_rgba(15,23,42,0.1)] backdrop-blur-xl dark:border-[#23293B] dark:bg-[#121621]/92 dark:shadow-[0_16px_42px_rgba(0,0,0,0.5)]">
+      <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3 dark:border-[#1E2436]">
         <div className="flex items-center gap-2">
           <span className="text-xs font-semibold tracking-wide text-slate-800 dark:text-slate-200">
             {node.data.subGraph
@@ -164,23 +186,23 @@ export function NodeInspector({
         </button>
       </div>
 
-      <div className="flex-1 space-y-5 overflow-y-auto px-4 py-4">
-        <div>
+      <div className="flex-1 divide-y divide-slate-100 overflow-y-auto px-4 dark:divide-[#1E2436]">
+        <div className="py-3.5">
           <label className="mb-1.5 block text-[11px] font-medium text-slate-500 dark:text-slate-400">
             模块名称
           </label>
           <input
             value={node.data.label}
             onChange={(e) => onUpdateNode(node.id, { label: e.target.value })}
-            className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-medium text-slate-900 outline-none focus:border-indigo-500 dark:border-[#2A3248] dark:bg-[#0B0D12] dark:text-slate-100"
+            className="w-full rounded-lg border border-slate-200/90 bg-slate-50/70 px-3 py-2 text-sm font-medium text-slate-900 outline-none transition focus:border-indigo-500 focus:bg-white dark:border-[#252D42] dark:bg-[#0D1018] dark:text-slate-100 dark:focus:border-indigo-400"
           />
         </div>
 
-        <div>
+        <div className="py-3.5">
           <label className="mb-1.5 block text-[11px] font-medium text-slate-500 dark:text-slate-400">
             当前进度状态
           </label>
-          <div className="grid grid-cols-2 gap-2">
+          <div className="grid grid-cols-2 gap-1.5">
             {STATUS_ORDER.map((st) => {
               const info = STATUS_META[st];
               const active = node.data.status === st;
@@ -189,10 +211,10 @@ export function NodeInspector({
                   key={st}
                   type="button"
                   onClick={() => onUpdateNode(node.id, { status: st })}
-                  className={`flex items-center gap-2 rounded-lg border px-3 py-2 text-xs font-medium transition ${
+                  className={`flex items-center gap-2 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition ${
                     active
-                      ? "border-indigo-500 bg-indigo-50 text-indigo-700 dark:bg-indigo-500/15 dark:text-white"
-                      : "border-slate-200 bg-slate-50 text-slate-600 hover:border-slate-300 dark:border-[#23293B] dark:bg-[#0D1018] dark:text-slate-400 dark:hover:border-[#36415E] dark:hover:text-slate-200"
+                      ? "border-indigo-500/80 bg-indigo-50/80 text-indigo-700 dark:border-indigo-400/70 dark:bg-indigo-500/15 dark:text-white"
+                      : "border-slate-200/80 bg-transparent text-slate-600 hover:border-slate-300 hover:bg-slate-50 dark:border-[#23293B] dark:text-slate-400 dark:hover:border-[#343E57] dark:hover:bg-white/[0.03] dark:hover:text-slate-200"
                   }`}
                 >
                   <span className={`h-2 w-2 rounded-full ${info.dotClass}`} />
@@ -203,22 +225,28 @@ export function NodeInspector({
           </div>
         </div>
 
-        <div>
-          <label className="mb-1.5 block text-[11px] font-medium text-slate-500 dark:text-slate-400">
-            目标说明 / 思路备注
-          </label>
-          <textarea
-            rows={3}
-            placeholder="写下这个模块要解决什么问题、关键想法或验收标准..."
-            value={node.data.description}
-            onChange={(e) =>
-              onUpdateNode(node.id, { description: e.target.value })
-            }
-            className="w-full resize-none rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs leading-relaxed text-slate-800 placeholder-slate-400 outline-none focus:border-indigo-500 dark:border-[#2A3248] dark:bg-[#0B0D12] dark:text-slate-200 dark:placeholder-slate-500"
-          />
+        <div className="py-3.5">
+        {renderNotesSlot ? (
+          renderNotesSlot()
+        ) : (
+          <div>
+            <label className="mb-1.5 block text-[11px] font-medium text-slate-500 dark:text-slate-400">
+              目标说明 / 思路备注
+            </label>
+            <textarea
+              rows={3}
+              placeholder="写下这个模块要解决什么问题、关键想法或验收标准..."
+              value={node.data.description}
+              onChange={(e) =>
+                onUpdateNode(node.id, { description: e.target.value })
+              }
+              className="w-full resize-none rounded-lg border border-slate-200/90 bg-slate-50/70 px-3 py-2 text-xs leading-relaxed text-slate-800 placeholder-slate-400 outline-none transition focus:border-indigo-500 focus:bg-white dark:border-[#252D42] dark:bg-[#0D1018] dark:text-slate-200 dark:placeholder-slate-500 dark:focus:border-indigo-400"
+            />
+          </div>
+        )}
         </div>
 
-        <div>
+        <div className="py-3.5">
           <label className="mb-1.5 block text-[11px] font-medium text-slate-500 dark:text-slate-400">
             待办小清单
           </label>
@@ -275,7 +303,7 @@ export function NodeInspector({
         </div>
 
         {/* Linked code files / folders */}
-        <div>
+        <div className="py-3.5">
           <div className="mb-1.5 flex items-center justify-between">
             <label className="flex items-center gap-1 text-[11px] font-medium text-slate-500 dark:text-slate-400">
               <Paperclip className="h-3 w-3" />
@@ -357,135 +385,161 @@ export function NodeInspector({
 
         {/* Subsystem / Merged Module Group Control */}
         {node.data.subGraph && (
-          <div className="rounded-xl border border-violet-500/35 bg-violet-50/80 p-3 dark:border-violet-400/30 dark:bg-violet-500/10">
-            <div className="mb-2 flex items-center justify-between">
-              <div className="flex items-center gap-1.5 text-xs font-semibold text-violet-700 dark:text-violet-200">
-                <Layers className="h-3.5 w-3.5" />
-                子系统内部模块 ({node.data.subGraph.nodes.length})
+          <div className="py-3.5">
+            <div className="rounded-xl border border-slate-200/90 bg-slate-50/70 p-3 dark:border-[#23293B] dark:bg-[#0D1018]/70">
+              <div className="mb-2 flex items-center justify-between">
+                <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200">
+                  <Layers className="h-3.5 w-3.5 text-indigo-500 dark:text-indigo-400" />
+                  子系统内部模块 ({node.data.subGraph.nodes.length})
+                </div>
+                <span className="text-[10px] text-slate-400 dark:text-slate-500">
+                  嵌套封装
+                </span>
               </div>
-              <span className="text-[10px] text-violet-600/80 dark:text-violet-300/80">
-                Simulink 嵌套封装
-              </span>
-            </div>
 
-            <div className="mb-3 max-h-32 space-y-1 overflow-y-auto pr-1">
-              {node.data.subGraph.nodes.slice(0, 8).map((sub) => (
-                <div
-                  key={sub.id}
-                  className="flex items-center gap-2 rounded-md bg-white/80 px-2 py-1 text-[11px] text-slate-700 dark:bg-[#0E121D]/80 dark:text-slate-200"
+              <div className="mb-3 max-h-32 space-y-1 overflow-y-auto pr-1">
+                {node.data.subGraph.nodes.slice(0, 8).map((sub) => (
+                  <div
+                    key={sub.id}
+                    className="flex items-center gap-2 rounded-md bg-white px-2 py-1 text-[11px] text-slate-700 dark:bg-[#131722] dark:text-slate-200"
+                  >
+                    <span
+                      className={`h-1.5 w-1.5 shrink-0 rounded-full ${
+                        STATUS_META[sub.data.status ?? "todo"].dotClass
+                      }`}
+                    />
+                    <span className="truncate">{sub.data.label}</span>
+                  </div>
+                ))}
+                {node.data.subGraph.nodes.length > 8 && (
+                  <div className="px-2 text-[10px] text-slate-400">
+                    还有 {node.data.subGraph.nodes.length - 8} 个子模块...
+                  </div>
+                )}
+              </div>
+
+              <div className="flex flex-col gap-2">
+                <button
+                  type="button"
+                  onClick={() => onEnterSubsystem?.(node.id)}
+                  className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-indigo-500 px-3 py-2 text-xs font-medium text-white transition hover:bg-indigo-400"
                 >
-                  <span
-                    className={`h-1.5 w-1.5 shrink-0 rounded-full ${
-                      STATUS_META[sub.data.status ?? "todo"].dotClass
-                    }`}
-                  />
-                  <span className="truncate">{sub.data.label}</span>
-                </div>
-              ))}
-              {node.data.subGraph.nodes.length > 8 && (
-                <div className="px-2 text-[10px] text-slate-400">
-                  还有 {node.data.subGraph.nodes.length - 8} 个子模块...
-                </div>
-              )}
-            </div>
-
-            <div className="flex flex-col gap-2">
-              <button
-                type="button"
-                onClick={() => onEnterSubsystem?.(node.id)}
-                className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-violet-600 px-3 py-2 text-xs font-medium text-white transition hover:bg-violet-500"
-              >
-                <FolderInput className="h-3.5 w-3.5" />
-                进入子系统内部编辑
-              </button>
-              <button
-                type="button"
-                onClick={() => onUngroupSubsystem?.(node.id)}
-                className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-violet-400/40 bg-white/80 px-3 py-1.5 text-xs font-medium text-violet-700 transition hover:bg-violet-100 dark:border-violet-400/30 dark:bg-white/5 dark:text-violet-200 dark:hover:bg-violet-500/20"
-              >
-                <Ungroup className="h-3.5 w-3.5" />
-                拆解还原到当前画布
-              </button>
+                  <FolderInput className="h-3.5 w-3.5" />
+                  进入子系统内部编辑
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onUngroupSubsystem?.(node.id)}
+                  className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 dark:border-[#2A3248] dark:bg-white/[0.04] dark:text-slate-300 dark:hover:bg-white/10"
+                >
+                  <Ungroup className="h-3.5 w-3.5" />
+                  拆解还原到当前画布
+                </button>
+              </div>
             </div>
           </div>
         )}
 
-        <div className="rounded-xl border border-amber-500/30 bg-amber-50 p-3 dark:border-amber-500/25 dark:bg-amber-500/5">
-          <div className="mb-2 flex items-center gap-1.5 text-xs font-medium text-amber-700 dark:text-amber-300">
-            <FlaskConical className="h-3.5 w-3.5" />
-            灵感试错沙盘
-          </div>
-          {node.data.isExperiment ? (
-            <div className="flex flex-col gap-2">
-              <button
-                type="button"
-                onClick={() => onPromoteExperiment(node.id)}
-                className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-emerald-500/15 px-3 py-2 text-xs font-medium text-emerald-700 transition hover:bg-emerald-500/25 dark:bg-emerald-500/20 dark:text-emerald-300 dark:hover:bg-emerald-500/30"
-              >
-                <ArrowUpCircle className="h-3.5 w-3.5" />
-                试成了！一键转正为主线
-              </button>
-              <button
-                type="button"
-                onClick={() =>
-                  onUpdateNode(node.id, { archived: !node.data.archived })
-                }
-                className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-slate-200 px-3 py-2 text-xs font-medium text-slate-700 transition hover:bg-slate-300 dark:bg-slate-700/40 dark:text-slate-300 dark:hover:bg-slate-700/70"
-              >
-                {node.data.archived ? (
-                  <>
-                    <ArchiveRestore className="h-3.5 w-3.5" />
-                    恢复显示该实验分支
-                  </>
-                ) : (
-                  <>
-                    <Archive className="h-3.5 w-3.5" />
-                    试废了，折叠归档（保留记录）
-                  </>
-                )}
-              </button>
+        <div className="py-3.5">
+          <div className="rounded-xl border border-slate-200/90 bg-slate-50/70 p-3 dark:border-[#23293B] dark:bg-[#0D1018]/70">
+            <div className="mb-2 flex items-center gap-1.5 text-xs font-medium text-slate-700 dark:text-slate-200">
+              <FlaskConical className="h-3.5 w-3.5 text-amber-500 dark:text-amber-400" />
+              灵感试错沙盘
             </div>
-          ) : (
+            {node.data.isExperiment ? (
+              <div className="flex flex-col gap-2">
+                <button
+                  type="button"
+                  onClick={() => onPromoteExperiment(node.id)}
+                  className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-emerald-500/25 bg-emerald-500/10 px-3 py-2 text-xs font-medium text-emerald-700 transition hover:bg-emerald-500/20 dark:text-emerald-300"
+                >
+                  <ArrowUpCircle className="h-3.5 w-3.5" />
+                  试成了！一键转正为主线
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    onUpdateNode(node.id, { archived: !node.data.archived })
+                  }
+                  className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-600 transition hover:bg-slate-100 dark:border-[#2A3248] dark:bg-white/[0.04] dark:text-slate-300 dark:hover:bg-white/10"
+                >
+                  {node.data.archived ? (
+                    <>
+                      <ArchiveRestore className="h-3.5 w-3.5" />
+                      恢复显示该实验分支
+                    </>
+                  ) : (
+                    <>
+                      <Archive className="h-3.5 w-3.5" />
+                      试废了，折叠归档（保留记录）
+                    </>
+                  )}
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => onBranchExperiment(node.id)}
+                className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 transition hover:border-amber-400/60 hover:text-amber-700 dark:border-[#2A3248] dark:bg-white/[0.04] dark:text-slate-200 dark:hover:border-amber-500/50 dark:hover:text-amber-300"
+              >
+                <FlaskConical className="h-3.5 w-3.5 text-amber-500" />
+                从这里拉出一条虚线实验分支
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Cross-project Reuse Actions */}
+        <div className="py-3.5">
+          <div className="mb-2 text-[11px] font-medium text-slate-500 dark:text-slate-400">
+            跨项目复用
+          </div>
+          <div className="grid grid-cols-2 gap-2">
             <button
               type="button"
-              onClick={() => onBranchExperiment(node.id)}
-              className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-amber-500/15 px-3 py-2 text-xs font-medium text-amber-800 transition hover:bg-amber-500/25 dark:text-amber-200"
+              onClick={() => onCopyNodeToClipboard?.(node)}
+              className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-200/90 bg-white px-2.5 py-1.5 text-[11px] font-medium text-slate-700 transition hover:border-indigo-400/50 hover:text-indigo-600 dark:border-[#252D42] dark:bg-white/[0.04] dark:text-slate-200 dark:hover:border-indigo-400/50 dark:hover:text-indigo-300"
             >
-              <FlaskConical className="h-3.5 w-3.5" />
-              从这里拉出一条虚线实验分支
+              <Copy className="h-3 w-3" />
+              复制 (Ctrl+C)
             </button>
-          )}
+            <button
+              type="button"
+              onClick={() => onSaveNodeAsTemplate?.(node)}
+              className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-200/90 bg-white px-2.5 py-1.5 text-[11px] font-medium text-slate-700 transition hover:border-indigo-400/50 hover:text-indigo-600 dark:border-[#252D42] dark:bg-white/[0.04] dark:text-slate-200 dark:hover:border-indigo-400/50 dark:hover:text-indigo-300"
+            >
+              <BookmarkPlus className="h-3 w-3" />
+              收藏常用库
+            </button>
+          </div>
         </div>
       </div>
 
-      <div className="flex items-center gap-2 border-t border-slate-200 bg-slate-50 px-4 py-3 dark:border-[#23293B] dark:bg-[#0F131D]">
-        <button
-          type="button"
-          onClick={handleCopy}
-          className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-indigo-500 px-3 py-2 text-xs font-medium text-white transition hover:bg-indigo-400"
-        >
-          {copied ? (
-            <>
-              <Check className="h-3.5 w-3.5" />
-              已复制，去粘贴给 AI 吧
-            </>
-          ) : (
-            <>
-              <Copy className="h-3.5 w-3.5" />
-              复制本模块给 AI 开发
-            </>
-          )}
-        </button>
+      {renderFooterSlot ? (
+        renderFooterSlot(deleteButton)
+      ) : (
+        <div className="flex items-center gap-2 border-t border-slate-200 bg-slate-50 px-4 py-3 dark:border-[#23293B] dark:bg-[#0F131D]">
+          <button
+            type="button"
+            onClick={handleCopy}
+            className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-indigo-500 px-3 py-2 text-xs font-medium text-white transition hover:bg-indigo-400"
+          >
+            {copied ? (
+              <>
+                <Check className="h-3.5 w-3.5" />
+                已复制，去粘贴给 AI 吧
+              </>
+            ) : (
+              <>
+                <Copy className="h-3.5 w-3.5" />
+                复制本模块给 AI 开发
+              </>
+            )}
+          </button>
 
-        <button
-          type="button"
-          title="删除此节点"
-          onClick={() => onDeleteNode(node.id)}
-          className="rounded-lg border border-rose-500/30 bg-rose-500/10 p-2 text-rose-500 transition hover:bg-rose-500/20 dark:text-rose-400"
-        >
-          <Trash2 className="h-4 w-4" />
-        </button>
-      </div>
+          {deleteButton}
+        </div>
+      )}
     </aside>
   );
 }

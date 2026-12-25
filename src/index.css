@@ -13,6 +13,20 @@ body,
     "Microsoft YaHei", sans-serif;
 }
 
+:root {
+  --devmap-edge-idle: #cbd5e1;
+  --devmap-edge-exp-idle: #d6c9b4;
+  --devmap-edge-active: #6366f1;
+  --devmap-edge-exp-active: #f59e0b;
+}
+
+html.dark {
+  --devmap-edge-idle: #2a3347;
+  --devmap-edge-exp-idle: #423726;
+  --devmap-edge-active: #818cf8;
+  --devmap-edge-exp-active: #fbbf24;
+}
+
 html.dark body,
 html.dark #root {
   background-color: #0b0d12;
@@ -21,13 +35,13 @@ html.dark #root {
 
 html:not(.dark) body,
 html:not(.dark) #root {
-  background-color: #f6f8fc;
+  background-color: #f8fafc;
   color: #0f172a;
 }
 
-/* React Flow Controls - Dark */
+/* React Flow Controls & MiniMap - Dark */
 html.dark .react-flow__controls {
-  background: rgba(18, 22, 33, 0.92) !important;
+  background: rgba(18, 22, 33, 0.9) !important;
   border: 1px solid #23293b !important;
   border-radius: 10px !important;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4) !important;
@@ -48,15 +62,17 @@ html.dark .react-flow__controls-button:hover {
 }
 
 html.dark .react-flow__minimap {
-  background: rgba(15, 19, 29, 0.92) !important;
-  border: 1px solid #23293b !important;
-  border-radius: 10px !important;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4) !important;
+  background: rgba(15, 19, 29, 0.88) !important;
+  border: 1px solid rgba(35, 41, 59, 0.95) !important;
+  border-radius: 14px !important;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45) !important;
+  backdrop-filter: blur(16px);
+  overflow: hidden;
 }
 
-/* React Flow Controls - Light */
+/* React Flow Controls & MiniMap - Light */
 html:not(.dark) .react-flow__controls {
-  background: rgba(255, 255, 255, 0.94) !important;
+  background: rgba(255, 255, 255, 0.92) !important;
   border: 1px solid #e2e8f0 !important;
   border-radius: 10px !important;
   box-shadow: 0 8px 20px rgba(15, 23, 42, 0.08) !important;
@@ -77,10 +93,18 @@ html:not(.dark) .react-flow__controls-button:hover {
 }
 
 html:not(.dark) .react-flow__minimap {
-  background: rgba(255, 255, 255, 0.94) !important;
-  border: 1px solid #e2e8f0 !important;
-  border-radius: 10px !important;
-  box-shadow: 0 8px 20px rgba(15, 23, 42, 0.08) !important;
+  background: rgba(255, 255, 255, 0.88) !important;
+  border: 1px solid rgba(226, 232, 240, 0.95) !important;
+  border-radius: 14px !important;
+  box-shadow: 0 8px 26px rgba(15, 23, 42, 0.08) !important;
+  backdrop-filter: blur(16px);
+  overflow: hidden;
+}
+
+.react-flow__minimap.bottom.left {
+  margin: 0 0 60px 16px !important;
+  width: 196px !important;
+  height: 122px !important;
 }
 
 .react-flow__controls-button:last-child {
@@ -108,4 +132,33 @@ html:not(.dark) .react-flow__minimap {
   border: 1.5px dashed rgba(99, 102, 241, 0.75) !important;
   background: rgba(99, 102, 241, 0.06) !important;
   border-radius: 12px !important;
+}
+
+/* Edge endpoint drag anchors (pull-to-disconnect / reconnect) */
+.react-flow__edgeupdater {
+  cursor: grab;
+  transition: fill 0.14s ease, stroke 0.14s ease, stroke-width 0.14s ease;
+}
+
+.react-flow__edge:hover .react-flow__edgeupdater,
+.react-flow__edge.selected .react-flow__edgeupdater {
+  fill: rgba(99, 102, 241, 0.14);
+  stroke: rgba(99, 102, 241, 0.65);
+  stroke-width: 1.5px;
+}
+
+.react-flow__edge .react-flow__edgeupdater:hover {
+  fill: rgba(244, 63, 94, 0.22);
+  stroke: #f43f5e;
+  stroke-width: 2px;
+  cursor: grab;
+}
+
+.react-flow__edgeupdater:active {
+  cursor: grabbing;
+}
+
+.react-flow__edge.updating .react-flow__edge-path {
+  stroke: #f43f5e !important;
+  opacity: 1 !important;
 }

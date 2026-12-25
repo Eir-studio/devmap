@@ -1,11 +1,16 @@
 {
   "name": "devmap",
   "private": true,
-  "version": "1.1.0",
+  "version": "2.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
+    "build:frontend": "tsc && vite build",
+    "app:build": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-app.ps1",
+    "app:update": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-app.ps1 -Launch",
+    "app:bundle": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-app.ps1 -Bundle",
+    "app:verify": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-app.ps1 -VerifyOnly",
     "tauri": "tauri"
   },
   "dependencies": {

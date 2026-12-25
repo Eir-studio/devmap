@@ -1,17 +1,22 @@
 {
   "version": "1.0",
-  "aiGuide": "DevMap 项目蓝图文件。AI 可直接读取本文件了解模块依赖与当前进度，并在开发推进时更新节点的 status (todo | in_progress | done | blocked)、勾选 checklist、补充 description 或新增节点/连线。保存后 DevMap 桌面端会自动实时刷新画布。",
+  "aiGuide": "DevMap 项目蓝图文件。AI 可直接读取本文件了解模块依赖与当前进度，若存在 project.aiConfig 请优先遵循其中的插件化与验证约定。在开发推进时请更新节点的 status (todo | in_progress | done | blocked)、勾选 checklist、补充 description，并将新增或修改的关键文件路径维护到 linkedFiles（或按需新增节点/连线）。保存后 DevMap 桌面端会自动实时刷新画布。",
   "project": {
     "name": "DevMap 可视化开发导航仪",
     "summary": "基于 Tauri v2 + React + Rust 打造的 Windows 轻量级项目全景导航仪与灵感试错沙盘，天然支持 AI 协同与热监听。",
-    "updatedAt": "2026-12-24T06:25:35.418Z"
+    "updatedAt": "2026-12-25T12:06:21.128Z",
+    "aiConfig": {
+      "pluginArchitecture": "新功能优先在 src/plugins/<插件名>/ 下以独立插件模块实现，并在 src/plugins/registry.ts 注册；对 App.tsx 仅做最小宿主挂载，避免继续膨胀单文件。",
+      "verifyCommand": "npm run app:update",
+      "extraRules": "每次修改 src/ 或 src-tauri/ 代码完成后，必须先执行 npm run app:update 全量重编并重启最新桌面端 devmap.exe，待新窗口启动后再回写 devmap.json（防止旧窗口关闭时覆盖蓝图修改，并确保新窗口实时热重载）。不要只停留在 npm run build。"
+    }
   },
   "nodes": [
     {
       "id": "m6",
       "position": {
-        "x": 700,
-        "y": 0
+        "x": 66,
+        "y": -725
       },
       "label": "6. V2.0 深度 AI 与代码联动",
       "description": "探索让软件更懂代码仓库本身，实现项目目录与蓝图双向联动。",
@@ -44,8 +49,8 @@
     {
       "id": "exp-layout",
       "position": {
-        "x": 350,
-        "y": 0
+        "x": -237,
+        "y": -721
       },
       "label": "实验想法：一键自动排版 + 分组框",
       "description": "当项目节点超过 20 个时，尝试引入自动排版算法和模块分组区域。已完成分层拓扑自动排版算法并接入主界面。",
@@ -84,8 +89,8 @@
     {
       "id": "exp-9o7v",
       "position": {
-        "x": 1050,
-        "y": 0
+        "x": 296,
+        "y": -483
       },
       "label": "界面热更新",
       "description": "主要是思考能不能实时更新和开发",
@@ -98,8 +103,8 @@
     {
       "id": "group-72gm1k",
       "position": {
-        "x": 0,
-        "y": 0
+        "x": -555,
+        "y": -718
       },
       "label": "模块组 1",
       "description": "包含 5 个合并模块，点击「进入子系统内部」可展开编辑。",
@@ -173,8 +178,8 @@
           {
             "id": "m3",
             "position": {
-              "x": 277,
-              "y": -13
+              "x": 235,
+              "y": -14
             },
             "label": "3. V0.2~V0.5 核心协同闭环",
             "description": "打通 Rust 本地读写、4 种状态与「推荐下一步」高亮、实验分支沙盘、一键复制给 AI 及文件实时热监听。",
@@ -208,8 +213,8 @@
           {
             "id": "m4",
             "position": {
-              "x": 441,
-              "y": 196
+              "x": 406,
+              "y": 216
             },
             "label": "4. V1.0 打包与 GitHub 开源发布",
             "description": "补齐最近项目侧边栏、深/浅色切换与 MIT 开源文档，打包 2.04 MB 安装包并发布 v1.0.0 Release。",
@@ -320,22 +325,22 @@
     {
       "id": "exp-b71zfj",
       "position": {
-        "x": 1786,
-        "y": 193
+        "x": 1816,
+        "y": 6
       },
       "label": "优化操作逻辑",
-      "description": "现在整体的操作逻辑感觉不够好。但是还没有想好怎么规范标准逻辑，感觉先这样吧。",
-      "status": "in_progress",
+      "description": "已取消该实验想法，并已回滚第一阶段代码改动。",
+      "status": "todo",
       "checklist": [],
       "linkedFiles": [],
       "isExperiment": true,
-      "archived": false
+      "archived": true
     },
     {
       "id": "group-dilpv0",
       "position": {
-        "x": 1400,
-        "y": 0
+        "x": 618,
+        "y": -475
       },
       "label": "补充功能添加",
       "description": "包含 4 个合并模块，点击「进入子系统内部」可展开编辑。",
@@ -517,18 +522,934 @@
       }
     },
     {
-      "id": "node-gk04ol",
+      "id": "group-avbb0q",
       "position": {
-        "x": 1813,
-        "y": -98
+        "x": 992,
+        "y": -477
       },
-      "label": "",
-      "description": "",
-      "status": "todo",
+      "label": "细节问题处理",
+      "description": "包含 9 个合并模块，点击「进入子系统内部」可展开编辑。",
+      "status": "done",
       "checklist": [],
       "linkedFiles": [],
       "isExperiment": false,
+      "archived": false,
+      "subGraph": {
+        "nodes": [
+          {
+            "id": "node-gk04ol",
+            "position": {
+              "x": 1830,
+              "y": -336
+            },
+            "label": "补丁修正，每次打开软件时候跳转到上次一关闭前的页面。",
+            "description": "已完成全量会话持久化与启动还原：通过 Rust 端在应用数据目录持久化 session.json（并兼容 localStorage），关闭窗口前自动落盘未保存修改与最新页面状态；下次打开自动恢复所有已开标签页（含未保存草稿）、上次激活标签页、子系统钻取层级（scopeStack）、画布平移/缩放视口位置及归档显示开关。",
+            "status": "done",
+            "checklist": [
+              {
+                "id": "gk04-1",
+                "text": "Rust 后端新增 load_session_state / save_session_state 命令，将完整会话持久化到本地 session.json",
+                "done": true
+              },
+              {
+                "id": "gk04-2",
+                "text": "记录并还原多标签页顺序、上次激活标签页及未保存草稿标签页（修复关闭文件后被旧记录复活的问题）",
+                "done": true
+              },
+              {
+                "id": "gk04-3",
+                "text": "记录并还原画布视口位置/缩放比例（x/y/zoom）、子系统钻取层级与已归档开关状态",
+                "done": true
+              },
+              {
+                "id": "gk04-4",
+                "text": "监听窗口关闭事件（onCloseRequested），关闭前自动落盘脏文件与最新视口会话状态",
+                "done": true
+              }
+            ],
+            "linkedFiles": [
+              "D:\\Rust软件开发\\devmap\\src-tauri\\src\\lib.rs",
+              "D:\\Rust软件开发\\devmap\\src-tauri\\capabilities\\default.json",
+              "D:\\Rust软件开发\\devmap\\src\\App.tsx"
+            ],
+            "isExperiment": false,
+            "archived": false
+          },
+          {
+            "id": "exp-uq1uid",
+            "position": {
+              "x": 2243,
+              "y": -185
+            },
+            "label": "给软件做一个新的图标出来",
+            "description": "已完成全新深色极客风矢量主图标设计（app-icon.svg）与全平台图标集生成：采用透明圆角方标（Squircle）+ 蓝图点阵背景 + 中心导航罗盘 + 翠绿起点/天蓝目标主线路径 + 琥珀虚线实验分支星标，呼应 DevMap「可视化开发导航仪 + 实验沙盘」定位；并通过 tauri icon 生成 Windows (.ico / StoreLogo)、macOS (.icns)、PNG 及 Web favicon 全套资产。",
+            "status": "done",
+            "checklist": [
+              {
+                "id": "uq1uid-1",
+                "text": "设计 1024x1024 矢量主图标（罗盘导航 + 主线节点 + 虚线实验分支 + 蓝图点阵）",
+                "done": true
+              },
+              {
+                "id": "uq1uid-2",
+                "text": "通过 npx tauri icon 生成 icon.ico、icon.icns、各尺寸 PNG 及 Windows 磁贴图标",
+                "done": true
+              },
+              {
+                "id": "uq1uid-3",
+                "text": "同步配置 public/devmap-icon.svg 并在 index.html 接入浏览器/WebView favicon",
+                "done": true
+              },
+              {
+                "id": "uq1uid-4",
+                "text": "视觉核验生成结果并验证前端构建与 Tauri Rust 编译检查通过",
+                "done": true
+              }
+            ],
+            "linkedFiles": [
+              "D:\\Rust软件开发\\devmap\\src-tauri\\icons\\app-icon.svg",
+              "D:\\Rust软件开发\\devmap\\src-tauri\\icons\\icon.ico",
+              "D:\\Rust软件开发\\devmap\\src-tauri\\icons\\icon.png",
+              "D:\\Rust软件开发\\devmap\\public\\devmap-icon.svg",
+              "D:\\Rust软件开发\\devmap\\index.html"
+            ],
+            "isExperiment": false,
+            "archived": false
+          },
+          {
+            "id": "exp-vcpmdx",
+            "position": {
+              "x": 1668,
+              "y": -583
+            },
+            "label": "补丁修正，右上角的保存会占用符号，导致右上角的框会一直闪烁",
+            "description": "已修复右上角「保存」按钮因未保存状态在「保存」与「保存*」间切换占用字符宽度，导致整个右上角悬浮工具栏反复左右抖动闪烁的问题：改为固定文字「保存」+ 右上角绝对定位的琥珀色小圆点提示（不占布局宽度），并同步固定相邻「发给 AI 开发 / 已复制给 AI」按钮的最小宽度。",
+            "status": "done",
+            "checklist": [
+              {
+                "id": "vcpmdx-1",
+                "text": "移除「保存*」动态星号占位，改用绝对定位琥珀色未保存小圆点（零宽度抖动）",
+                "done": true
+              },
+              {
+                "id": "vcpmdx-2",
+                "text": "固定相邻「发给 AI 开发 / 已复制给 AI」按钮最小宽度，防止点击后工具栏跳动",
+                "done": true
+              },
+              {
+                "id": "vcpmdx-3",
+                "text": "运行 tsc && vite build 验证编译打包通过",
+                "done": true
+              }
+            ],
+            "linkedFiles": [
+              "D:\\Rust软件开发\\devmap\\src\\App.tsx"
+            ],
+            "isExperiment": false,
+            "archived": false
+          },
+          {
+            "id": "exp-udi2f4",
+            "position": {
+              "x": 2275,
+              "y": -672
+            },
+            "label": "跨项目复制节点",
+            "description": "已完成跨项目/跨标签页复制粘贴（Ctrl+C / Ctrl+V）与「常用节点库」功能：支持单选、多选（含内部连线）及子系统模块组的递归深度克隆与 ID 自动防碰撞；采用系统剪贴板 + localStorage 双通道存储，支持跨窗口与重启后继续粘贴；新增 Rust 本地持久化的常用节点库（node_templates.json），支持一键收藏、搜索、删除、可选重置进度并一键插入到任意项目画布。",
+            "status": "done",
+            "checklist": [
+              {
+                "id": "udi2-1",
+                "text": "Ctrl+C / Ctrl+V 跨项目/跨标签页复制粘贴节点（含多选连线与子系统递归克隆、ID 自动防碰撞）",
+                "done": true
+              },
+              {
+                "id": "udi2-2",
+                "text": "剪贴板双通道持久化（系统剪贴板 + 本地存储，支持跨窗口与重启后继续粘贴）",
+                "done": true
+              },
+              {
+                "id": "udi2-3",
+                "text": "新增「常用节点库」面板及 Rust 本地持久化（node_templates.json），支持一键收藏与跨项目插入",
+                "done": true
+              },
+              {
+                "id": "udi2-4",
+                "text": "编译与 Rust 后端检查验证通过",
+                "done": true
+              }
+            ],
+            "linkedFiles": [
+              "D:\\Rust软件开发\\devmap\\src-tauri\\src\\lib.rs",
+              "D:\\Rust软件开发\\devmap\\src\\types\\devmap.ts",
+              "D:\\Rust软件开发\\devmap\\src\\utils\\nodeClipboard.ts",
+              "D:\\Rust软件开发\\devmap\\src\\components\\NodeTemplatesPopover.tsx",
+              "D:\\Rust软件开发\\devmap\\src\\components\\ModuleNode.tsx",
+              "D:\\Rust软件开发\\devmap\\src\\components\\NodeInspector.tsx",
+              "D:\\Rust软件开发\\devmap\\src\\App.tsx"
+            ],
+            "isExperiment": false,
+            "archived": false
+          },
+          {
+            "id": "exp-39xheh",
+            "position": {
+              "x": 2576,
+              "y": -457
+            },
+            "label": "项目保存的事情",
+            "description": "已完成排查与修复。根因包括：① 首次保存硬编码 defaultPath 为 devmap.json 且受 Windows 对话框记忆目录影响，易落入其他项目子目录并建议覆盖其文件；② 缺乏多标签页同路径冲突拦截与 Windows 路径规范化比较；③ 切换标签页时 ref/定时器未原子同步，存在跨标签页自动保存竞态，且关闭窗口仅落盘当前激活页；④ 头部路径无法点击定位且缺少另存为入口。已通过独立路径工具模块、原子快照保存、切换/关闭前全量落盘、冲突拦截及另存为入口彻底修复。",
+            "status": "done",
+            "checklist": [
+              {
+                "id": "exp-39xheh-1",
+                "text": "新增 pathUtils.ts：实现 Windows 路径规范化比较与按项目名隔离的默认保存路径推荐（自动避开其他项目 devmap.json 目录并去重）",
+                "done": true
+              },
+              {
+                "id": "exp-39xheh-2",
+                "text": "拦截多个标签页保存到同一文件，统一使用规范化路径比较（loadFromPath / 最近项目 / 文件监听 / 侧边栏高亮）",
+                "done": true
+              },
+              {
+                "id": "exp-39xheh-3",
+                "text": "重构为不可变 TabSaveSnapshot 快照保存，切换标签页原子同步 ref 并清理定时器，新增 dirtyVersion 防误清脏态，关闭窗口落盘所有脏标签页",
+                "done": true
+              },
+              {
+                "id": "exp-39xheh-4",
+                "text": "完善交互反馈：顶栏路径支持点击在资源管理器定位、新增 Ctrl+Shift+S / 菜单「另存为独立蓝图」、优化未绑定标签页提示与 build 验证",
+                "done": true
+              }
+            ],
+            "linkedFiles": [
+              "D:\\Rust软件开发\\devmap\\src\\utils\\pathUtils.ts",
+              "D:\\Rust软件开发\\devmap\\src\\App.tsx",
+              "D:\\Rust软件开发\\devmap\\src\\components\\TabBar.tsx",
+              "D:\\Rust软件开发\\devmap\\src\\components\\RecentProjectsSidebar.tsx"
+            ],
+            "isExperiment": false,
+            "archived": false
+          },
+          {
+            "id": "node-idxol8",
+            "position": {
+              "x": 2974,
+              "y": -555
+            },
+            "label": "节点取消功能",
+            "description": "已完成连线端点拽掉断开与重新改连功能：支持直接抓取任意连线端点（末尾/起点）拖到空白处松手断开，或拖到其他节点端口改连（自动防自环与重复连线去重）；提供悬停高亮锚点、拖拽态红/绿视觉反馈（松开空白处显示红色虚线与 × 断开标记，吸附有效端口显示绿色实线）；支持选中连线中点快捷「×」按钮断开、拖拽中按 Esc 取消并保留原连线，以及完整 Ctrl+Z / Ctrl+Y 撤销重做。",
+            "status": "done",
+            "checklist": [
+              {
+                "done": true,
+                "id": "idxol8-1",
+                "text": "支持拖拽连线任意端点（末尾/起点）到空白处直接拽掉断开，或拖至其他节点端口改连（自动防自环与重复连线去重）"
+              },
+              {
+                "done": true,
+                "id": "idxol8-2",
+                "text": "连线端点悬停高亮与拖拽态实时视觉反馈（松开空白处显示红色虚线与 × 断开标记，吸附有效端口显示绿色实线）"
+              },
+              {
+                "done": true,
+                "id": "idxol8-3",
+                "text": "支持选中连线中点快捷「×」按钮断开、拖拽中按 Esc 取消并还原原连线，以及完整 Ctrl+Z / Ctrl+Y 撤销重做"
+              },
+              {
+                "done": true,
+                "id": "idxol8-4",
+                "text": "通过前端 TypeScript 类型检查与 Vite 生产构建验证"
+              }
+            ],
+            "linkedFiles": [
+              "D:\\Rust软件开发\\devmap\\src\\components\\FlowEdge.tsx",
+              "D:\\Rust软件开发\\devmap\\src\\App.tsx",
+              "D:\\Rust软件开发\\devmap\\src\\index.css"
+            ],
+            "isExperiment": false,
+            "archived": false
+          },
+          {
+            "id": "exp-oczaaw",
+            "position": {
+              "x": 3011,
+              "y": -327
+            },
+            "label": "似乎复制给ai的话语应该做一些修改，想办法提高一些开发速度这样",
+            "description": "已完成两层落地：① 搭建轻量级前端插件化架构（src/plugins/types.ts 与 src/plugins/registry.ts），后续新功能只需独立建插件目录并注册一行，避免继续膨胀 App.tsx；② 实现首个参考插件 src/plugins/ai-prompt/ 提速提示词引擎，支持「插件化专注 / 极速补丁 / 实验沙盘 / 拆解规划」4 种模式，自动注入前置依赖关联文件与项目插件约定（持久化在 devmap.json 的 project.aiConfig），并要求 AI 完成后同步回写 status、checklist、description 与 linkedFiles；提供顶部配置浮层、节点详情模式胶囊与预览、以及多选批量发给 AI。",
+            "status": "done",
+            "checklist": [
+              {
+                "id": "exp-oczaaw-1",
+                "text": "搭建轻量级前端插件宿主与注册表（src/plugins/types.ts、src/plugins/registry.ts），支持工具栏/详情底栏/多选条插槽",
+                "done": true
+              },
+              {
+                "id": "exp-oczaaw-2",
+                "text": "以独立插件 src/plugins/ai-prompt/ 重构 AI 协作提示词引擎（插件化专注/极速/实验沙盘/拆解规划 4 模式 + 前置关联文件自动注入 + linkedFiles 回写规范）",
+                "done": true
+              },
+              {
+                "id": "exp-oczaaw-3",
+                "text": "新增提示词模式配置浮层、项目级 project.aiConfig 持久化、节点详情即时模式切换与预览，以及多选批量发给 AI",
+                "done": true
+              },
+              {
+                "id": "exp-oczaaw-4",
+                "text": "通过 TypeScript 严格类型检查与 Vite 生产构建验证",
+                "done": true
+              }
+            ],
+            "linkedFiles": [
+              "D:\\Rust软件开发\\devmap\\src\\types\\devmap.ts",
+              "D:\\Rust软件开发\\devmap\\src\\plugins\\types.ts",
+              "D:\\Rust软件开发\\devmap\\src\\plugins\\registry.ts",
+              "D:\\Rust软件开发\\devmap\\src\\plugins\\ai-prompt\\store.ts",
+              "D:\\Rust软件开发\\devmap\\src\\plugins\\ai-prompt\\promptBuilder.ts",
+              "D:\\Rust软件开发\\devmap\\src\\plugins\\ai-prompt\\AiPromptConfigPopover.tsx",
+              "D:\\Rust软件开发\\devmap\\src\\plugins\\ai-prompt\\AiNodeCopyFooter.tsx",
+              "D:\\Rust软件开发\\devmap\\src\\plugins\\ai-prompt\\index.tsx",
+              "D:\\Rust软件开发\\devmap\\src\\components\\NodeInspector.tsx",
+              "D:\\Rust软件开发\\devmap\\src\\App.tsx"
+            ],
+            "isExperiment": false,
+            "archived": false
+          },
+          {
+            "id": "exp-pvjf1p",
+            "position": {
+              "x": 2953,
+              "y": -91
+            },
+            "label": "软件编译流程思考",
+            "description": "已完成根因排查与编译流程闭环改造。四大根因：① npm run build 仅更新 dist/，从未重编桌面快捷方式指向的 src-tauri/target/release/devmap.exe；② build.rs 仅监听 icons/icon.ico 与 icon.png，未递归监听 dist/ 导致增量编译漏更前端；③ Windows 运行时锁定 devmap.exe，不安全关闭易编译失败或残留旧窗口；④ 缺少内嵌资源校验与运行时版本指纹。已通过升级 build.rs 递归监听+注入指纹、新增 get_build_info 与顶栏版本指纹徽标、新增 scripts/build-app.ps1（npm run app:update / app:build / app:verify / app:bundle）及 AGENTS.md 编译规范彻底解决。",
+            "status": "done",
+            "checklist": [
+              {
+                "id": "exp-pvjf1p-1",
+                "text": "定位编译未更新完全的四大根因（仅跑前端 build、build.rs 未递归监听 dist、Windows 运行锁 exe、缺少产物校验与版本指纹）",
+                "done": true
+              },
+              {
+                "id": "exp-pvjf1p-2",
+                "text": "升级 build.rs 递归监听 dist 与 icons 并注入构建时间/资源指纹，新增 get_build_info 与顶栏版本指纹徽标",
+                "done": true
+              },
+              {
+                "id": "exp-pvjf1p-3",
+                "text": "新增 scripts/build-app.ps1 与 npm run app:update / app:build / app:verify / app:bundle 一键编译、安全关闭重开与产物一致性校验脚本",
+                "done": true
+              },
+              {
+                "id": "exp-pvjf1p-4",
+                "text": "补充 AGENTS.md / README.md 编译规范，实测全量重编并校验 devmap.exe 与 dist 内嵌资源完全同步",
+                "done": true
+              }
+            ],
+            "linkedFiles": [
+              "D:\\Rust软件开发\\devmap\\src-tauri\\build.rs",
+              "D:\\Rust软件开发\\devmap\\src-tauri\\src\\lib.rs",
+              "D:\\Rust软件开发\\devmap\\src\\components\\TabBar.tsx",
+              "D:\\Rust软件开发\\devmap\\src\\App.tsx",
+              "D:\\Rust软件开发\\devmap\\scripts\\build-app.ps1",
+              "D:\\Rust软件开发\\devmap\\package.json",
+              "D:\\Rust软件开发\\devmap\\AGENTS.md"
+            ],
+            "isExperiment": false,
+            "archived": false
+          },
+          {
+            "id": "exp-5wm2rl",
+            "position": {
+              "x": 3431,
+              "y": -225
+            },
+            "label": "插件化开发的补充内容",
+            "description": "已为 ai-prompt 插件的 4 种开发提速模式（插件化专注 / 极速补丁 / 实验沙盘 / 拆解规划）补充适用场景、典型任务示例与 AI 策略说明；新增共享介绍组件 AiModeGuidePanel.tsx，并在工具栏配置弹窗与节点检查器页脚接入悬停预览与 4 模式对比选择面板。",
+            "status": "done",
+            "checklist": [
+              {
+                "id": "exp-5wm2rl-1",
+                "text": "在 store.ts 为 4 种模式元数据补充 suitableFor、examples、promptBehavior 字段",
+                "done": true
+              },
+              {
+                "id": "exp-5wm2rl-2",
+                "text": "新建共享组件 AiModeGuidePanel.tsx（AiModeActiveHint 与 AiModeComparisonList）",
+                "done": true
+              },
+              {
+                "id": "exp-5wm2rl-3",
+                "text": "在 AiPromptConfigPopover.tsx 接入模式适用副文案、悬停预览卡与「怎么选？」4 模式对比展开面板",
+                "done": true
+              },
+              {
+                "id": "exp-5wm2rl-4",
+                "text": "在 AiNodeCopyFooter.tsx 接入胶囊悬停适用提示条与可折叠的紧凑版 4 模式对比面板",
+                "done": true
+              },
+              {
+                "id": "exp-5wm2rl-5",
+                "text": "执行 npm run build 通过 TypeScript 校验与 Vite 打包",
+                "done": true
+              }
+            ],
+            "linkedFiles": [
+              "D:\\Rust软件开发\\devmap\\src\\plugins\\ai-prompt\\store.ts",
+              "D:\\Rust软件开发\\devmap\\src\\plugins\\ai-prompt\\AiModeGuidePanel.tsx",
+              "D:\\Rust软件开发\\devmap\\src\\plugins\\ai-prompt\\AiPromptConfigPopover.tsx",
+              "D:\\Rust软件开发\\devmap\\src\\plugins\\ai-prompt\\AiNodeCopyFooter.tsx"
+            ],
+            "isExperiment": false,
+            "archived": false
+          }
+        ],
+        "edges": [
+          {
+            "id": "e-node-gk04ol-exp-uq1uid",
+            "source": "node-gk04ol",
+            "target": "exp-uq1uid",
+            "isExperiment": false
+          },
+          {
+            "id": "e-node-gk04ol-exp-udi2f4",
+            "source": "node-gk04ol",
+            "target": "exp-udi2f4",
+            "isExperiment": false
+          },
+          {
+            "id": "e-node-gk04ol-exp-39xheh",
+            "source": "node-gk04ol",
+            "target": "exp-39xheh",
+            "isExperiment": false
+          },
+          {
+            "id": "xy-edge__exp-uq1uid-exp-39xheh",
+            "source": "exp-uq1uid",
+            "target": "exp-39xheh",
+            "isExperiment": false
+          },
+          {
+            "id": "e-exp-39xheh-exp-oczaaw",
+            "source": "exp-39xheh",
+            "target": "exp-oczaaw",
+            "isExperiment": false
+          },
+          {
+            "id": "e-exp-39xheh-exp-pvjf1p",
+            "source": "exp-39xheh",
+            "target": "exp-pvjf1p",
+            "isExperiment": false
+          },
+          {
+            "id": "xy-edge__exp-39xheh-node-idxol8",
+            "source": "exp-39xheh",
+            "target": "node-idxol8",
+            "isExperiment": false
+          },
+          {
+            "id": "e-exp-oczaaw-exp-5wm2rl",
+            "source": "exp-oczaaw",
+            "target": "exp-5wm2rl",
+            "isExperiment": false
+          },
+          {
+            "id": "xy-edge__exp-udi2f4-exp-39xheh",
+            "source": "exp-udi2f4",
+            "target": "exp-39xheh",
+            "isExperiment": false
+          }
+        ],
+        "boundaryLinks": [
+          {
+            "direction": "in",
+            "externalNodeId": "group-dilpv0",
+            "internalNodeId": "node-gk04ol",
+            "isExperiment": false
+          },
+          {
+            "direction": "in",
+            "externalNodeId": "group-dilpv0",
+            "internalNodeId": "exp-vcpmdx",
+            "isExperiment": false
+          }
+        ]
+      }
+    },
+    {
+      "id": "exp-u9j1b2",
+      "position": {
+        "x": 1654,
+        "y": -525
+      },
+      "label": "全自动流程化开发",
+      "description": "已以独立实验插件实现「Antigravity 总控联动」全自动流程化开发（开关：src/plugins/auto-flow/index.tsx 中的 AUTO_FLOW_EXPERIMENT_ENABLED，可在 registry.ts 一键启停或转正）。支持按拓扑顺序与波次编排（默认串行，可选按层并发 2-3）、递归展开模块组/子系统（subGraph）、卡住（blocked）/失败自动暂停、通过 .devmap-autoflow.json 双向同步状态与暂停/继续/终止/跳过/重试控制，并已完成四大省流提速升级：① Markdown §X.Y 章节自动内联切片与长文档行号索引（contextSlicer.ts）；② 阶段化上游已落地代码契约优先指引；③ .devmap-results/<nodeId>.json 零读取上报与总控统一合并回写（子节点免读/改整份 devmap.json）；④ Node.js 后台事件监听完成即唤醒（彻底替代 schedule 高频轮询并修复 GetConversation 顶层 runState 解析）。",
+      "status": "done",
+      "checklist": [
+        {
+          "id": "af-1",
+          "text": "最小扩展插件宿主契约（src/plugins/types.ts 与 App.tsx overlay 插槽）",
+          "done": true
+        },
+        {
+          "id": "af-2",
+          "text": "实现 DAG 拓扑规划器与 subGraph 子系统递归展开（支持循环依赖检测与波次计算）",
+          "done": true
+        },
+        {
+          "id": "af-3",
+          "text": "实现 .devmap-autoflow.json 双向状态与控制协议（暂停/继续/终止/跳过/重试）",
+          "done": true
+        },
+        {
+          "id": "af-4",
+          "text": "实现 Antigravity 总控启动/续跑指令生成器（ConversationService 每节点新建对话 + PowerShell UTF-8）",
+          "done": true
+        },
+        {
+          "id": "af-5",
+          "text": "实现实时轮询 Hook、自动流程控制台抽屉、底部悬浮状态条及工具栏/多选入口",
+          "done": true
+        },
+        {
+          "id": "af-6",
+          "text": "通过 AUTO_FLOW_EXPERIMENT_ENABLED 实验开关隔离注册并完成 npm run build 验证",
+          "done": true
+        },
+        {
+          "id": "af-7",
+          "text": "实现章节精准切片、代码契约切换、.devmap-results 总控统一回写与后台事件监听零 Token 唤醒架构，并通过 npm run app:update 全量重编校验",
+          "done": true
+        }
+      ],
+      "linkedFiles": [
+        "src/plugins/auto-flow/types.ts",
+        "src/plugins/auto-flow/store.ts",
+        "src/plugins/auto-flow/planner.ts",
+        "src/plugins/auto-flow/contextSlicer.ts",
+        "src/plugins/auto-flow/stateProtocol.ts",
+        "src/plugins/auto-flow/conductorPrompt.ts",
+        "src/plugins/auto-flow/useAutoFlowSession.ts",
+        "src/plugins/auto-flow/AutoFlowDrawer.tsx",
+        "src/plugins/auto-flow/AutoFlowMiniBar.tsx",
+        "src/plugins/auto-flow/index.tsx",
+        "src/plugins/ai-prompt/promptBuilder.ts",
+        "src/plugins/registry.ts",
+        "src/plugins/types.ts",
+        "src/App.tsx"
+      ],
+      "isExperiment": true,
       "archived": false
+    },
+    {
+      "id": "exp-r79uaf",
+      "position": {
+        "x": 1233,
+        "y": -202
+      },
+      "label": "插入图片的开发",
+      "description": "已完成插件化 note-images 模块：支持在节点备注框或详情面板内直接 Ctrl+V 粘贴截图、点击「粘贴/选图」或拖拽图片插入。已保存项目自动将图片落盘至 .devmap-assets/ 目录（devmap.json 仅保存相对路径与元数据，保持轻量）；未保存草稿或纯浏览器预览自动压缩内嵌 DataURL。支持缩略图网格、全屏灯箱预览（左右切换、编辑说明、复制图片、本地查看/定位、移除支持 Ctrl+Z 撤销），并在画布节点卡片显示图片数量徽标、在 AI 提示词中自动注入参考图路径。",
+      "status": "done",
+      "checklist": [
+        {
+          "id": "chk-img-1",
+          "text": "Rust 后端新增 read_binary_file 命令并返回原始二进制响应",
+          "done": true
+        },
+        {
+          "id": "chk-img-2",
+          "text": "独立封装 src/plugins/note-images/ 插件（NOTE_IMAGES_ENABLED 开关隔离）",
+          "done": true
+        },
+        {
+          "id": "chk-img-3",
+          "text": "支持 Ctrl+V 粘贴截图、剪贴板按钮读取、文件选择与拖拽插入",
+          "done": true
+        },
+        {
+          "id": "chk-img-4",
+          "text": "双模式存储：已保存项目落盘 .devmap-assets/，草稿自动压缩内嵌",
+          "done": true
+        },
+        {
+          "id": "chk-img-5",
+          "text": "缩略图与全屏灯箱预览（切换、说明、复制、本地查看/定位、撤销安全移除）",
+          "done": true
+        },
+        {
+          "id": "chk-img-6",
+          "text": "联动全局粘贴防冲突、画布图片徽标、AI 提示词注入与剪贴板/模板处理",
+          "done": true
+        },
+        {
+          "id": "chk-img-7",
+          "text": "通过 npm run build 与 cargo check 验证",
+          "done": true
+        }
+      ],
+      "linkedFiles": [
+        "src/plugins/note-images/index.tsx",
+        "src/plugins/note-images/types.ts",
+        "src/plugins/note-images/imageStorage.ts",
+        "src/plugins/note-images/NoteImagesEditor.tsx",
+        "src/plugins/note-images/NoteImageLightbox.tsx",
+        "src/plugins/registry.ts",
+        "src/plugins/types.ts",
+        "src/types/devmap.ts",
+        "src/utils/nodeClipboard.ts",
+        "src/components/NodeInspector.tsx",
+        "src/components/ModuleNode.tsx",
+        "src/plugins/ai-prompt/promptBuilder.ts",
+        "src/App.tsx",
+        "src-tauri/src/lib.rs"
+      ],
+      "isExperiment": false,
+      "archived": false
+    },
+    {
+      "id": "exp-c3y5xi",
+      "position": {
+        "x": 1721,
+        "y": -150
+      },
+      "label": "热更新",
+      "description": "已完成全量热更新重打包：包含 note-images 插件（及 Rust read_binary_file）与此前所有已注册插件改动，已重新构建前端 dist、Tauri release 主程序 devmap.exe 及 MSI/NSIS 安装包（DevMap_1.1.0_x64_en-US.msi、DevMap_1.1.0_x64-setup.exe），并通过 npm run app:verify 校验内嵌资源与构建时间戳完全同步。",
+      "status": "done",
+      "checklist": [
+        {
+          "id": "c3y5xi-1",
+          "text": "前端 TypeScript/Vite 构建（npm run build）与 Rust 后端检查（cargo check）通过",
+          "done": true
+        },
+        {
+          "id": "c3y5xi-2",
+          "text": "安全关闭旧实例并完成 Tauri release 全量打包（devmap.exe + .msi + -setup.exe）",
+          "done": true
+        },
+        {
+          "id": "c3y5xi-3",
+          "text": "通过 npm run app:verify 校验内嵌资源、构建时间戳与桌面快捷方式完全同步",
+          "done": true
+        }
+      ],
+      "linkedFiles": [
+        "scripts/build-app.ps1",
+        "src-tauri/target/release/devmap.exe",
+        "src-tauri/target/release/bundle/msi/DevMap_1.1.0_x64_en-US.msi",
+        "src-tauri/target/release/bundle/nsis/DevMap_1.1.0_x64-setup.exe"
+      ],
+      "isExperiment": false,
+      "archived": false
+    },
+    {
+      "id": "node-67usm5",
+      "position": {
+        "x": 1253,
+        "y": 66
+      },
+      "label": "UI界面逻辑设计",
+      "description": "已完成 Modern DevTools / Spatial Canvas 风格 UI 界面逻辑重构（独立插件 src/plugins/spatial-ui/，已在 registry.ts 注册，App.tsx 仅做最小宿主挂载）：① 外壳悬浮岛化：左上角项目名+层级面包屑岛、右上角轻量文件/AI/主题岛（保存零抖动琥珀圆点）、底部居中高频操作岛（框选 V / 平移 H·Space 切换 + 新建模块 + 向上展开常用库 + 自动排版 + 撤销重做）、左下角缩放百分比+适配全局+可折叠小地图+快捷键说明岛；② 节点卡片克制去色：默认纯白/深灰底 + 1px 极浅边框 + 左侧 3px 状态细条与 6px 圆点，高饱和色保留给选中态，子系统进入改为右上角极简箭头与悬停浮现；③ 连线默认隐身（浅/深双模式 CSS 变量低对比度底线），悬停/选中节点时通过 BFS 自动点亮上下游完整路径与流向光点，柔和淡化无关节点与连线；④ 三档语义缩放（overview < 0.58 / standard < 0.85 / detail >= 0.85，minZoom 放宽至 0.2），缩小时退化为大字号标题+状态色点鸟瞰视图；⑤ 右侧详情抽屉排版与分组分隔线精简统一，并通过 npm run build 验证。",
+      "status": "done",
+      "checklist": [
+        {
+          "id": "ui-1",
+          "text": "建立独立空间画布插件 src/plugins/spatial-ui/ 与契约类型（语义缩放分层、路径点亮上下文、画布工具模式与悬浮岛接口）并在 registry.ts 注册",
+          "done": true
+        },
+        {
+          "id": "ui-2",
+          "text": "实现界面外壳悬浮岛化（左上角项目名+面包屑岛、右上角轻量文件/AI 岛、底部居中高频操作岛、左下角缩放与可折叠小地图岛）",
+          "done": true
+        },
+        {
+          "id": "ui-3",
+          "text": "重构节点卡片（ModuleNode.tsx）视觉克制化（默认去色卡面 + 3px 状态细条/6px 圆点，高饱和色保留给选中态，子系统进入按需浮现）",
+          "done": true
+        },
+        {
+          "id": "ui-4",
+          "text": "实现连线默认隐身与悬停/选中点亮上下游路径（FlowEdge.tsx + pathHighlight.ts），柔和淡化无关节点与连线",
+          "done": true
+        },
+        {
+          "id": "ui-5",
+          "text": "实现三档语义缩放（Semantic Zoom：overview / standard / detail），放宽画布最小缩放至 0.2，缩小时自动退化为大标题+状态点鸟瞰视图",
+          "done": true
+        },
+        {
+          "id": "ui-6",
+          "text": "打磨右侧详情抽屉（NodeInspector.tsx）与浅/深色画布视觉规范，通过 npm run build 校验并回写 devmap.json",
+          "done": true
+        }
+      ],
+      "linkedFiles": [
+        "D:\\Rust软件开发\\devmap\\src\\plugins\\spatial-ui\\types.ts",
+        "D:\\Rust软件开发\\devmap\\src\\plugins\\spatial-ui\\semanticZoom.ts",
+        "D:\\Rust软件开发\\devmap\\src\\plugins\\spatial-ui\\pathHighlight.ts",
+        "D:\\Rust软件开发\\devmap\\src\\plugins\\spatial-ui\\SpatialContext.tsx",
+        "D:\\Rust软件开发\\devmap\\src\\plugins\\spatial-ui\\FloatingTopIslands.tsx",
+        "D:\\Rust软件开发\\devmap\\src\\plugins\\spatial-ui\\FloatingBottomDock.tsx",
+        "D:\\Rust软件开发\\devmap\\src\\plugins\\spatial-ui\\FloatingZoomMinimapIsland.tsx",
+        "D:\\Rust软件开发\\devmap\\src\\plugins\\spatial-ui\\index.tsx",
+        "D:\\Rust软件开发\\devmap\\src\\plugins\\registry.ts",
+        "D:\\Rust软件开发\\devmap\\src\\types\\devmap.ts",
+        "D:\\Rust软件开发\\devmap\\src\\index.css",
+        "D:\\Rust软件开发\\devmap\\src\\components\\ModuleNode.tsx",
+        "D:\\Rust软件开发\\devmap\\src\\components\\FlowEdge.tsx",
+        "D:\\Rust软件开发\\devmap\\src\\components\\NodeInspector.tsx",
+        "D:\\Rust软件开发\\devmap\\src\\components\\NodeTemplatesPopover.tsx",
+        "D:\\Rust软件开发\\devmap\\src\\components\\RecentProjectsSidebar.tsx",
+        "D:\\Rust软件开发\\devmap\\src\\plugins\\auto-flow\\AutoFlowMiniBar.tsx",
+        "D:\\Rust软件开发\\devmap\\src\\App.tsx"
+      ],
+      "isExperiment": false,
+      "archived": false
+    },
+    {
+      "id": "node-szfixx",
+      "position": {
+        "x": 2119,
+        "y": -603
+      },
+      "label": "模块详情改进",
+      "description": "已以独立插件 src/plugins/inspector-lite/（开关 INSPECTOR_LITE_ENABLED）完成右侧模块详情精简重构，保留旧版 NodeInspector.tsx 作为无损回退。① 首屏聚焦高频 4 要素：自适应高度无框标题 + 单行 4 格状态条、极简「说明 + 贴图/选图」区、带进度统计与细进度条的待办清单、底栏单行「复制给 AI 开发」分体按钮；② 渐进披露降低复杂度：关联文件默认按需折叠为单行文件名列表（有文件自动展开、无文件单行收起），实验分支与子系统汇总卡仅在对应节点出现；③ 低频与危险操作（创建实验分支、拆解还原、复制节点、收藏常用库、复制节点 ID、删除此模块）统一收敛至顶部右侧 ⋯ 菜单，移除标题栏技术 ID 噪音并与底部主按钮物理隔离防误触；④ 底栏 AiNodeCopyFooter 精简为单行分体按钮，4 种 AI 协作模式切换、详细策略对比与提示词预览按需向上弹出。",
+      "status": "done",
+      "checklist": [
+        {
+          "id": "szfixx-1",
+          "text": "扩展插件宿主契约（src/plugins/types.ts 新增 InspectorNodePatch、InspectorPluginActions 与 renderInspectorSlot）",
+          "done": true
+        },
+        {
+          "id": "szfixx-2",
+          "text": "新建独立插件 src/plugins/inspector-lite/（InspectorLite、InspectorHeaderMenu、InspectorLinkedFiles、index.tsx）并支持开关回退",
+          "done": true
+        },
+        {
+          "id": "szfixx-3",
+          "text": "精简底栏 AiNodeCopyFooter.tsx 为单行分体按钮 + 按需向上弹出模式/预览浮层",
+          "done": true
+        },
+        {
+          "id": "szfixx-4",
+          "text": "轻量化 NoteImagesEditor.tsx 视觉样式（简化为「说明 + 贴图/选图」并移除冗余说明行）",
+          "done": true
+        },
+        {
+          "id": "szfixx-5",
+          "text": "在 src/plugins/registry.ts 注册并在 src/App.tsx 完成最小宿主挂载（保留旧版 NodeInspector 回退）",
+          "done": true
+        },
+        {
+          "id": "szfixx-6",
+          "text": "执行 npm run build 与 npm run app:update 全量重编并重启最新桌面端 devmap.exe，校验通过后回写蓝图",
+          "done": true
+        }
+      ],
+      "linkedFiles": [
+        "D:\\Rust软件开发\\devmap\\src\\plugins\\types.ts",
+        "D:\\Rust软件开发\\devmap\\src\\plugins\\registry.ts",
+        "D:\\Rust软件开发\\devmap\\src\\plugins\\inspector-lite\\index.tsx",
+        "D:\\Rust软件开发\\devmap\\src\\plugins\\inspector-lite\\InspectorLite.tsx",
+        "D:\\Rust软件开发\\devmap\\src\\plugins\\inspector-lite\\InspectorHeaderMenu.tsx",
+        "D:\\Rust软件开发\\devmap\\src\\plugins\\inspector-lite\\InspectorLinkedFiles.tsx",
+        "D:\\Rust软件开发\\devmap\\src\\plugins\\ai-prompt\\AiNodeCopyFooter.tsx",
+        "D:\\Rust软件开发\\devmap\\src\\plugins\\note-images\\NoteImagesEditor.tsx",
+        "D:\\Rust软件开发\\devmap\\src\\App.tsx"
+      ],
+      "isExperiment": false,
+      "archived": false
+    },
+    {
+      "id": "group-uy1smc",
+      "position": {
+        "x": 1396,
+        "y": -682
+      },
+      "label": "Ai处理",
+      "description": "包含 4 个合并模块，点击「进入子系统内部」可展开编辑。",
+      "status": "done",
+      "checklist": [],
+      "linkedFiles": [],
+      "isExperiment": true,
+      "archived": false,
+      "subGraph": {
+        "nodes": [
+          {
+            "id": "exp-ui-kit-core",
+            "position": {
+              "x": 1403,
+              "y": -853
+            },
+            "label": "实验想法：UI 风格与动效模组库（Mochi 模板化）",
+            "description": "已完成标准 4 层 UI & Motion Schema 与内置 3 套风格模组包（Mochi Monet / iOS 26 液态玻璃 / Nothing OS 4.1），以独立实验插件 src/plugins/ui-motion-kit/ 封装（开关：UI_MOTION_KIT_ENABLED，零改动 App.tsx），并通过 ProjectAiConfig.uiMotionSpec 向后兼容持久化至 devmap.json。",
+            "status": "done",
+            "checklist": [
+              {
+                "id": "exp-uik-1",
+                "text": "定义标准 UI & Motion Schema（外观预设、材质分级、G2 圆角/同心公式、8 档弹簧参数与 7 类交互槽位）",
+                "done": true
+              },
+              {
+                "id": "exp-uik-2",
+                "text": "沉淀内置首个标杆模板包「Mochi Design Kit」（含 Mochi / iOS 26 / Nothing 三套预设与反例检查清单）",
+                "done": true
+              },
+              {
+                "id": "exp-uik-3",
+                "text": "设计插件目录 src/plugins/ui-motion-kit/ 及节点/项目级 uiSpec 持久化字段（向后兼容 devmap.json）",
+                "done": true
+              }
+            ],
+            "linkedFiles": [
+              "D:\\Rust软件开发\\devmap\\src\\plugins\\ui-motion-kit\\types.ts",
+              "D:\\Rust软件开发\\devmap\\src\\plugins\\ui-motion-kit\\kits.ts",
+              "D:\\Rust软件开发\\devmap\\src\\plugins\\ui-motion-kit\\store.ts",
+              "D:\\Rust软件开发\\devmap\\src\\plugins\\ui-motion-kit\\index.tsx",
+              "D:\\Rust软件开发\\devmap\\src\\types\\devmap.ts",
+              "D:\\Rust软件开发\\devmap\\src\\plugins\\registry.ts"
+            ],
+            "isExperiment": true,
+            "archived": false
+          },
+          {
+            "id": "exp-ui-slot-picker",
+            "position": {
+              "x": 1803,
+              "y": -993
+            },
+            "label": "实验分支：界面阶段可视化动效槽位选配台",
+            "description": "已完成右侧滑出式「UI 风格与动效模组库」可视化选配抽屉：支持项目全局默认 + 单节点局部覆盖、3 套风格模组包切换、种子色/材质分级/主题模式调节、减弱动画预览开关、7 类交互槽位实时微型交互预览（MiniSlotPreview）及跨项目模板 localStorage 收藏复用。",
+            "status": "done",
+            "checklist": [
+              {
+                "id": "exp-usp-1",
+                "text": "按 7 类交互槽位构建分类选配面板（支持项目全局默认 + 单节点局部覆盖）",
+                "done": true
+              },
+              {
+                "id": "exp-usp-2",
+                "text": "为每个槽位嵌入微型实时可交互动效/材质预览卡片（支持切换减弱动画对比）",
+                "done": true
+              },
+              {
+                "id": "exp-usp-3",
+                "text": "支持将选配结果保存为项目 uiMotionSpec 并一键收藏为跨项目 UI 模板",
+                "done": true
+              }
+            ],
+            "linkedFiles": [
+              "D:\\Rust软件开发\\devmap\\src\\plugins\\ui-motion-kit\\UiMotionDrawer.tsx",
+              "D:\\Rust软件开发\\devmap\\src\\plugins\\ui-motion-kit\\MiniSlotPreview.tsx",
+              "D:\\Rust软件开发\\devmap\\src\\plugins\\ui-motion-kit\\store.ts"
+            ],
+            "isExperiment": true,
+            "archived": false
+          },
+          {
+            "id": "exp-ui-ai-decide",
+            "position": {
+              "x": 1803,
+              "y": -713
+            },
+            "label": "实验分支：AI 自主决策整套 UI 与动效逻辑",
+            "description": "已完成 AI 自主决策闭环：内置 3 套免调用 AI 的离线规则推荐预设（Mochi 满血液态玻璃 / 极客效率 / 低干扰极简），支持自动注入项目背景、UI 节点、槽位枚举、7 条冲突裁决优先级与反例清单生成决策提示词；支持粘贴解析 AI 返回的 JSON 并自动回填至槽位选配台供人工微调。",
+            "status": "done",
+            "checklist": [
+              {
+                "id": "exp-uad-1",
+                "text": "编写 AI 动效自主决策 Prompt 模板（注入项目上下文、槽位枚举、优先级裁决规则与反例清单）",
+                "done": true
+              },
+              {
+                "id": "exp-uad-2",
+                "text": "定义 AI 输出的结构化 JSON 协议（含全局主题/材质策略、逐槽位选型及理由说明）",
+                "done": true
+              },
+              {
+                "id": "exp-uad-3",
+                "text": "支持一键导入/解析 AI 返回的决策 JSON，自动回填到可视化选配台供局部微调",
+                "done": true
+              }
+            ],
+            "linkedFiles": [
+              "D:\\Rust软件开发\\devmap\\src\\plugins\\ui-motion-kit\\aiDecideProtocol.ts",
+              "D:\\Rust软件开发\\devmap\\src\\plugins\\ui-motion-kit\\UiMotionDrawer.tsx"
+            ],
+            "isExperiment": true,
+            "archived": false
+          },
+          {
+            "id": "exp-ui-spec-export",
+            "position": {
+              "x": 2203,
+              "y": -853
+            },
+            "label": "实验分支：导出 UI 规范包并联动 AI 提速/自动流",
+            "description": "已完成规范包导出与双插件联动：一键导出 UI_SPEC.md、design-tokens.css 与 motion-tokens.json 到 <projectDir>/ui-spec/ 并支持在资源管理器定位；已在 ai-prompt/promptBuilder.ts 自动注入已锁定的紧凑 UI/动效约束（支持单节点覆盖），并在 auto-flow/contextSlicer.ts 自动检测并注入已导出的 ui-spec 指针。",
+            "status": "done",
+            "checklist": [
+              {
+                "id": "exp-use-1",
+                "text": "支持一键导出 UI_SPEC.md、design-tokens.css 与 motion-tokens.json 到项目目录",
+                "done": true
+              },
+              {
+                "id": "exp-use-2",
+                "text": "与 src/plugins/ai-prompt/ 联动，发送前端节点给 AI 时自动附带已锁定的 UI/动效约束",
+                "done": true
+              },
+              {
+                "id": "exp-use-3",
+                "text": "与 src/plugins/auto-flow/ 联动，支持在自动流波次中按节点切片注入相关 UI 槽位规范",
+                "done": true
+              }
+            ],
+            "linkedFiles": [
+              "D:\\Rust软件开发\\devmap\\src\\plugins\\ui-motion-kit\\specExporter.ts",
+              "D:\\Rust软件开发\\devmap\\src\\plugins\\ai-prompt\\promptBuilder.ts",
+              "D:\\Rust软件开发\\devmap\\src\\plugins\\auto-flow\\contextSlicer.ts"
+            ],
+            "isExperiment": true,
+            "archived": false
+          }
+        ],
+        "edges": [
+          {
+            "id": "e-exp-ui-kit-core-exp-ui-slot-picker",
+            "source": "exp-ui-kit-core",
+            "target": "exp-ui-slot-picker",
+            "isExperiment": true
+          },
+          {
+            "id": "e-exp-ui-kit-core-exp-ui-ai-decide",
+            "source": "exp-ui-kit-core",
+            "target": "exp-ui-ai-decide",
+            "isExperiment": true
+          },
+          {
+            "id": "e-exp-ui-slot-picker-exp-ui-spec-export",
+            "source": "exp-ui-slot-picker",
+            "target": "exp-ui-spec-export",
+            "isExperiment": true
+          },
+          {
+            "id": "e-exp-ui-ai-decide-exp-ui-spec-export",
+            "source": "exp-ui-ai-decide",
+            "target": "exp-ui-spec-export",
+            "isExperiment": true
+          }
+        ],
+        "boundaryLinks": [
+          {
+            "direction": "in",
+            "externalNodeId": "group-avbb0q",
+            "internalNodeId": "exp-ui-kit-core",
+            "isExperiment": true
+          }
+        ]
+      }
     }
   ],
   "edges": [
@@ -539,38 +1460,8 @@
       "isExperiment": true
     },
     {
-      "id": "xy-edge__exp-layout-m6",
-      "source": "exp-layout",
-      "target": "m6",
-      "isExperiment": false
-    },
-    {
-      "id": "e-m6-exp-9o7v",
-      "source": "m6",
-      "target": "exp-9o7v",
-      "isExperiment": false
-    },
-    {
-      "id": "e-group-72gm1k-m6",
-      "source": "group-72gm1k",
-      "target": "m6",
-      "isExperiment": false
-    },
-    {
-      "id": "e-group-72gm1k-exp-layout",
-      "source": "group-72gm1k",
-      "target": "exp-layout",
-      "isExperiment": false
-    },
-    {
       "id": "e-m6-group-dilpv0",
       "source": "m6",
-      "target": "group-dilpv0",
-      "isExperiment": false
-    },
-    {
-      "id": "e-exp-9o7v-group-dilpv0",
-      "source": "exp-9o7v",
       "target": "group-dilpv0",
       "isExperiment": false
     },
@@ -581,10 +1472,64 @@
       "isExperiment": true
     },
     {
-      "id": "xy-edge__group-dilpv0-node-gk04ol",
+      "id": "e-group-dilpv0-group-avbb0q",
       "source": "group-dilpv0",
-      "target": "node-gk04ol",
+      "target": "group-avbb0q",
       "isExperiment": false
+    },
+    {
+      "id": "xy-edge__group-72gm1k-exp-layout",
+      "source": "group-72gm1k",
+      "target": "exp-layout",
+      "isExperiment": false
+    },
+    {
+      "id": "xy-edge__exp-layout-m6",
+      "source": "exp-layout",
+      "target": "m6",
+      "isExperiment": false
+    },
+    {
+      "id": "xy-edge__m6-exp-9o7v",
+      "source": "m6",
+      "target": "exp-9o7v",
+      "isExperiment": false
+    },
+    {
+      "id": "e-group-avbb0q-exp-u9j1b2",
+      "source": "group-avbb0q",
+      "target": "exp-u9j1b2",
+      "isExperiment": true
+    },
+    {
+      "id": "e-group-avbb0q-exp-r79uaf",
+      "source": "group-avbb0q",
+      "target": "exp-r79uaf",
+      "isExperiment": false
+    },
+    {
+      "id": "e-exp-r79uaf-exp-c3y5xi",
+      "source": "exp-r79uaf",
+      "target": "exp-c3y5xi",
+      "isExperiment": false
+    },
+    {
+      "id": "xy-edge__group-avbb0q-node-67usm5",
+      "source": "group-avbb0q",
+      "target": "node-67usm5",
+      "isExperiment": false
+    },
+    {
+      "id": "xy-edge__exp-u9j1b2-node-szfixx",
+      "source": "exp-u9j1b2",
+      "target": "node-szfixx",
+      "isExperiment": false
+    },
+    {
+      "id": "e-group-avbb0q-group-uy1smc",
+      "source": "group-avbb0q",
+      "target": "group-uy1smc",
+      "isExperiment": true
     }
   ]
 }

@@ -1,4 +1,5 @@
 import { FileJson, FolderPlus, Trash2, X, Clock } from "lucide-react";
+import { sameFilePath } from "../utils/pathUtils";
 
 export type RecentProject = {
   name: string;
@@ -24,7 +25,7 @@ export function RecentProjectsSidebar({
   onClose,
 }: RecentProjectsSidebarProps) {
   return (
-    <aside className="absolute top-20 left-4 bottom-4 z-20 flex w-[280px] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white/95 shadow-2xl backdrop-blur-xl dark:border-[#23293B] dark:bg-[#121621]/95">
+    <aside className="absolute top-[68px] left-4 bottom-[68px] z-20 flex w-[280px] flex-col overflow-hidden rounded-2xl border border-slate-200/85 bg-white/92 shadow-[0_12px_36px_rgba(15,23,42,0.1)] backdrop-blur-xl dark:border-[#23293B] dark:bg-[#121621]/92 dark:shadow-[0_16px_42px_rgba(0,0,0,0.5)]">
       <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3 dark:border-[#23293B]">
         <div className="flex items-center gap-2">
           <Clock className="h-3.5 w-3.5 text-indigo-500 dark:text-indigo-400" />
@@ -61,7 +62,7 @@ export function RecentProjectsSidebar({
           </div>
         ) : (
           recentProjects.map((proj) => {
-            const active = proj.path === currentFilePath;
+            const active = sameFilePath(proj.path, currentFilePath);
             return (
               <div
                 key={proj.path}

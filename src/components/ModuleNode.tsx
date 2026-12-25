@@ -7,20 +7,29 @@ import {
   CheckSquare,
   Archive,
   Paperclip,
+  Image as ImageIcon,
   Layers,
-  FolderInput,
+  ArrowUpRight,
   Ungroup,
+  Copy,
 } from "lucide-react";
 import {
   STATUS_META,
   summarizeSubGraph,
   type ModuleFlowNode,
 } from "../types/devmap";
+import {
+  useSemanticZoomTier,
+  useSpatialCanvas,
+} from "../plugins/spatial-ui";
 
 export function ModuleNode({ id, data, selected }: NodeProps<ModuleFlowNode>) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(data.label);
   const inputRef = useRef<HTMLInputElement>(null);
+
+  const zoomTier = useSemanticZoomTier();
+  const { pathHighlight } = useSpatialCanvas();
 
   useEffect(() => {
     setDraft(data.label);
@@ -47,235 +56,360 @@ export function ModuleNode({ id, data, selected }: NodeProps<ModuleFlowNode>) {
   const totalTasks = data.checklist?.length ?? 0;
   const doneTasks = data.checklist?.filter((c) => c.done).length ?? 0;
   const linkedCount = data.linkedFiles?.length ?? 0;
+  const noteImageCount = data.noteImages?.length ?? 0;
   const isExperiment = Boolean(data.isExperiment);
   const isArchived = Boolean(data.archived);
   const isNextStep = Boolean(data.isNextStep);
   const isSubsystem = Boolean(data.subGraph);
   const subSummary = isSubsystem ? summarizeSubGraph(data.subGraph) : null;
 
-  const containerStyle = isArchived
-    ? "border-dashed border-slate-300 bg-slate-100/80 opacity-65 dark:border-slate-700/70 dark:bg-[#10131C]/75"
-    : isSubsystem
-      ? selected
-        ? "border-violet-500 bg-gradient-to-br from-violet-50 to-indigo-50/90 shadow-[0_0_0_2px_rgba(139,92,246,0.3),0_14px_30px_rgba(15,23,42,0.14)] dark:border-violet-400 dark:from-[#1B1730] dark:to-[#151A2E] dark:shadow-[0_0_0_2px_rgba(139,92,246,0.35),0_14px_32px_rgba(0,0,0,0.5)]"
-        : "border-violet-400/85 bg-gradient-to-br from-violet-50/85 to-white shadow-[0_10px_24px_rgba(109,40,217,0.1)] hover:border-violet-500 dark:border-violet-500/65 dark:from-[#19162B] dark:to-[#131826] dark:shadow-[0_10px_24px_rgba(0,0,0,0.42)] dark:hover:border-violet-400"
+  const isPathHighlighted =
+    pathHighlight.isDimmingActive && pathHighlight.highlightedNodeIds.has(id);
+  const isDimmed = pathHighlight.isDimmingActive && !isPathHighlighted;
+  const isOverview = zoomTier === "overview";
+  const isDetail = zoomTier === "detail";
+
+  // Restrained, desaturated default surface — high-saturation color reserved for selection
+  const containerSurface = isArchived
+    ? "border border-dashed border-slate-300/80 bg-slate-100/75 opacity-60 dark:border-slate-700/70 dark:bg-[#10131C]/70"
+    : selected
+      ? isExperiment
+        ? "border border-dashed border-amber-500 bg-white ring-2 ring-amber-500/20 shadow-[0_12px_28px_rgba(15,23,42,0.12)] dark:border-amber-400 dark:bg-[#171B26] dark:ring-amber-400/25 dark:shadow-[0_14px_32px_rgba(0,0,0,0.5)]"
+        : "border border-indigo-500 bg-white ring-2 ring-indigo-500/20 shadow-[0_12px_28px_rgba(15,23,42,0.12)] dark:border-indigo-400 dark:bg-[#171C2A] dark:ring-indigo-400/25 dark:shadow-[0_14px_32px_rgba(0,0,0,0.5)]"
+      : isPathHighlighted
+        ? isExperiment
+          ? "border border-dashed border-amber-400/80 bg-white shadow-[0_8px_22px_rgba(15,23,42,0.08)] dark:border-amber-400/65 dark:bg-[#161A25] dark:shadow-[0_10px_26px_rgba(0,0,0,0.42)]"
+          : "border border-indigo-300 bg-white shadow-[0_8px_22px_rgba(15,23,42,0.08)] dark:border-indigo-500/55 dark:bg-[#151A27] dark:shadow-[0_10px_26px_rgba(0,0,0,0.42)]"
+        : isExperiment
+          ? "border border-dashed border-slate-300 bg-white shadow-[0_2px_10px_rgba(15,23,42,0.04)] hover:border-slate-400 dark:border-slate-600/80 dark:bg-[#131722] dark:shadow-[0_6px_18px_rgba(0,0,0,0.32)] dark:hover:border-slate-500"
+          : "border border-slate-200/90 bg-white shadow-[0_2px_10px_rgba(15,23,42,0.04)] hover:border-slate-300 hover:shadow-[0_6px_18px_rgba(15,23,42,0.08)] dark:border-[#23293B] dark:bg-[#131722] dark:shadow-[0_6px_18px_rgba(0,0,0,0.32)] dark:hover:border-[#343E57]";
+
+  const dimmingClass = isDimmed ? "opacity-35 hover:opacity-85" : "opacity-100";
+
+  const handleClass = `!h-2.5 !w-2.5 !border-[1.5px] !bg-white dark:!bg-[#0B0D12] transition-all duration-150 hover:!scale-125 ${
+    selected
+      ? isExperiment
+        ? "!border-amber-500 dark:!border-amber-400"
+        : "!border-indigo-500 dark:!border-indigo-400"
       : isExperiment
-      ? selected
-        ? "border-dashed border-amber-500 bg-amber-50 shadow-[0_0_0_2px_rgba(245,158,11,0.25),0_10px_24px_rgba(15,23,42,0.12)] dark:border-amber-400 dark:bg-[#1C1914] dark:shadow-[0_0_0_2px_rgba(245,158,11,0.28),0_12px_28px_rgba(0,0,0,0.45)]"
-        : "border-dashed border-amber-400/80 bg-amber-50/70 shadow-md hover:border-amber-500 dark:border-amber-500/55 dark:bg-[#181612] dark:shadow-[0_8px_20px_rgba(0,0,0,0.35)] dark:hover:border-amber-400/80"
-      : selected
-        ? "border-indigo-500 bg-white shadow-[0_0_0_2px_rgba(99,102,241,0.25),0_12px_28px_rgba(15,23,42,0.12)] dark:bg-[#171D2D] dark:shadow-[0_0_0_2px_rgba(99,102,241,0.3),0_12px_28px_rgba(0,0,0,0.45)]"
-        : isNextStep
-          ? "border-indigo-500/85 bg-white shadow-[0_0_22px_rgba(99,102,241,0.22),0_8px_20px_rgba(15,23,42,0.08)] dark:border-indigo-400/85 dark:bg-[#151B2B] dark:shadow-[0_0_24px_rgba(99,102,241,0.28),0_8px_20px_rgba(0,0,0,0.4)]"
-          : `border-slate-200 bg-white shadow-[0_6px_18px_rgba(15,23,42,0.06)] hover:border-slate-300 dark:${statusInfo.borderClass} dark:bg-[#131824] dark:shadow-[0_8px_20px_rgba(0,0,0,0.35)] dark:hover:border-[#3D4B6E]`;
+        ? "!border-slate-300 group-hover:!border-amber-400 dark:!border-slate-600"
+        : "!border-slate-300 group-hover:!border-indigo-500 dark:!border-slate-600 dark:group-hover:!border-indigo-400"
+  }`;
+
+  const progressRatio =
+    isSubsystem && subSummary && subSummary.total > 0
+      ? (subSummary.done / subSummary.total) * 100
+      : totalTasks > 0
+        ? (doneTasks / totalTasks) * 100
+        : null;
+
+  const hasMetaRow =
+    (isSubsystem && subSummary) ||
+    totalTasks > 0 ||
+    linkedCount > 0 ||
+    noteImageCount > 0;
 
   return (
     <div
-      className={`group relative ${
-        isSubsystem ? "min-w-[260px] max-w-[320px]" : "min-w-[230px] max-w-[290px]"
-      } rounded-xl border-2 px-4 py-3 transition-all duration-150 ${containerStyle}`}
+      className={`group relative w-[264px] rounded-xl pl-4 pr-3.5 py-3 transition-all duration-150 ${containerSurface} ${dimmingClass}`}
     >
-      {/* Simulink-style stacked card backing for merged subsystem nodes */}
+      {/* Neutral single-layer stacked card backing for merged subsystem nodes */}
       {isSubsystem && !isArchived && (
-        <>
-          <div className="pointer-events-none absolute -right-1.5 -bottom-1.5 -z-10 h-full w-full rounded-xl border border-violet-400/45 bg-violet-100/70 dark:border-violet-500/35 dark:bg-[#1A1630]/80" />
-          <div className="pointer-events-none absolute -right-3 -bottom-3 -z-20 h-full w-full rounded-xl border border-violet-300/35 bg-violet-50/60 dark:border-violet-500/20 dark:bg-[#141126]/65" />
-        </>
+        <div
+          className={`pointer-events-none absolute -right-1.5 -bottom-1.5 -z-10 h-full w-full rounded-xl border transition-colors ${
+            selected
+              ? "border-indigo-300/70 bg-slate-100/90 dark:border-indigo-500/35 dark:bg-[#191F30]"
+              : "border-slate-200/80 bg-slate-50/90 dark:border-[#1E2436] dark:bg-[#10141F]"
+          }`}
+        />
       )}
-      {isNextStep && !isExperiment && !isArchived && (
-        <div className="pointer-events-none absolute -top-3 left-3 flex items-center gap-1 rounded-full bg-indigo-500 px-2 py-0.5 text-[10px] font-semibold text-white shadow-md">
+
+      {/* Left 3px (4px in overview) status accent bar */}
+      <span
+        aria-hidden="true"
+        className={`pointer-events-none absolute top-2.5 bottom-2.5 left-1.5 rounded-full transition-colors ${
+          isOverview ? "w-1" : "w-[3px]"
+        } ${statusInfo.barClass}`}
+      />
+
+      {/* Restrained Next-Step indicator */}
+      {isNextStep && !isExperiment && !isArchived && !isOverview && (
+        <div className="pointer-events-none absolute -top-2.5 left-3.5 inline-flex items-center gap-1 rounded-full border border-indigo-200/90 bg-white px-1.5 py-0.2 text-[9px] font-semibold text-indigo-600 shadow-sm dark:border-indigo-500/40 dark:bg-[#151B2B] dark:text-indigo-300">
           <Sparkles className="h-2.5 w-2.5" />
-          推荐下一步
+          下一步
         </div>
       )}
 
-      {/* Left target handle: hollow ring = input */}
+      {/* Input Handle */}
       <Handle
         type="target"
         position={Position.Left}
-        className={`!h-3 !w-3 !border-2 !bg-white dark:!bg-[#0B0D12] transition-transform hover:scale-125 ${
-          isExperiment
-            ? "!border-amber-400"
-            : "!border-indigo-500 dark:!border-indigo-400"
-        }`}
+        className={handleClass}
       />
 
-      <div className="mb-2 flex items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-1.5">
-          <button
-            type="button"
-            title="点击快速切换状态"
-            onClick={(e) => {
-              e.stopPropagation();
-              data.onCycleStatus?.(id);
-            }}
-            className={`nodrag inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-medium transition hover:brightness-95 dark:hover:brightness-125 ${statusInfo.badgeClass}`}
-          >
-            <span className={`h-1.5 w-1.5 rounded-full ${statusInfo.dotClass}`} />
-            {statusInfo.label}
-          </button>
-
-          {isSubsystem && (
-            <span className="inline-flex items-center gap-1 rounded-full bg-violet-500/15 px-2 py-0.5 text-[10px] font-semibold text-violet-700 dark:bg-violet-500/25 dark:text-violet-200">
-              <Layers className="h-2.5 w-2.5" />
-              模块组 · {subSummary?.total ?? 0}
-            </span>
-          )}
-
-          {isExperiment && (
-            <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-medium text-amber-700 dark:text-amber-300">
-              <FlaskConical className="h-2.5 w-2.5" />
-              实验分支
-            </span>
-          )}
-
-          {isArchived && (
-            <span className="inline-flex items-center gap-1 rounded-full bg-slate-200 px-1.5 py-0.5 text-[10px] text-slate-600 dark:bg-slate-700/50 dark:text-slate-400">
-              <Archive className="h-2.5 w-2.5" />
-              已归档
-            </span>
+      {/* OVERVIEW TIER: Big title + status dot only for crisp macro architecture scanning */}
+      {isOverview ? (
+        <div className="flex min-h-[58px] flex-col justify-center py-0.5">
+          <div className="flex items-start gap-2">
+            <span
+              className={`mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full ${statusInfo.dotClass}`}
+            />
+            <div
+              onDoubleClick={() => setEditing(true)}
+              className={`line-clamp-2 text-[17px] font-bold leading-snug tracking-tight ${
+                data.status === "done"
+                  ? "text-slate-400 dark:text-slate-400"
+                  : "text-slate-800 dark:text-slate-100"
+              }`}
+            >
+              {data.label}
+            </div>
+          </div>
+          {(isSubsystem || isExperiment) && (
+            <div className="mt-1.5 flex items-center gap-2 pl-[18px] text-[11px] font-medium text-slate-400 dark:text-slate-500">
+              {isSubsystem && (
+                <span className="inline-flex items-center gap-1">
+                  <Layers className="h-3 w-3" />
+                  {subSummary?.done ?? 0}/{subSummary?.total ?? 0}
+                </span>
+              )}
+              {isExperiment && (
+                <span className="inline-flex items-center gap-1">
+                  <FlaskConical className="h-3 w-3" />
+                  实验
+                </span>
+              )}
+            </div>
           )}
         </div>
-
-        <div className="flex items-center gap-0.5 opacity-0 transition group-hover:opacity-100">
-          {isSubsystem && (
-            <button
-              type="button"
-              title="拆解还原模块组"
-              onClick={(e) => {
-                e.stopPropagation();
-                data.onUngroupSubsystem?.(id);
-              }}
-              className="nodrag rounded-md p-1 text-slate-400 transition hover:bg-violet-500/15 hover:text-violet-600 dark:hover:text-violet-300"
-            >
-              <Ungroup className="h-3.5 w-3.5" />
-            </button>
-          )}
-          {!isArchived && (
-            <button
-              type="button"
-              title="从这里拉出实验分支"
-              onClick={(e) => {
-                e.stopPropagation();
-                data.onBranchExperiment?.(id);
-              }}
-              className="nodrag rounded-md p-1 text-slate-400 transition hover:bg-amber-500/15 hover:text-amber-600 dark:hover:text-amber-300"
-            >
-              <FlaskConical className="h-3.5 w-3.5" />
-            </button>
-          )}
-          <button
-            type="button"
-            title="删除节点"
-            onClick={(e) => {
-              e.stopPropagation();
-              data.onDelete?.(id);
-            }}
-            className="nodrag rounded-md p-1 text-slate-400 transition hover:bg-rose-500/15 hover:text-rose-500 dark:text-slate-500 dark:hover:text-rose-400"
-          >
-            <Trash2 className="h-3.5 w-3.5" />
-          </button>
-        </div>
-      </div>
-
-      {editing ? (
-        <input
-          ref={inputRef}
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          onBlur={commitRename}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") commitRename();
-            if (e.key === "Escape") {
-              setDraft(data.label);
-              setEditing(false);
-            }
-          }}
-          className="nodrag w-full rounded-md border border-indigo-500/70 bg-slate-50 px-2 py-1 text-sm font-semibold text-slate-900 outline-none dark:bg-[#0D1018] dark:text-slate-100"
-        />
       ) : (
-        <div
-          onDoubleClick={() => setEditing(true)}
-          title="双击编辑名称，单击打开右侧详情"
-          className={`cursor-text text-sm font-semibold leading-snug ${
-            data.status === "done"
-              ? "text-slate-400 line-through decoration-emerald-500/60 dark:text-slate-300"
-              : "text-slate-800 dark:text-slate-100"
-          }`}
-        >
-          {data.label}
-        </div>
-      )}
-
-      {data.description && (
-        <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
-          {data.description}
-        </p>
-      )}
-
-      {isSubsystem && subSummary && (
-        <div className="mt-2.5 space-y-2 rounded-lg border border-violet-500/20 bg-violet-500/[0.06] p-2 dark:border-violet-400/20 dark:bg-violet-500/10">
-          <div className="flex items-center gap-2">
-            <Layers className="h-3 w-3 shrink-0 text-violet-500 dark:text-violet-300" />
-            <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-violet-200/80 dark:bg-violet-950">
-              <div
-                className="h-full rounded-full bg-violet-500 transition-all duration-300 dark:bg-violet-400"
-                style={{
-                  width: `${
-                    subSummary.total > 0
-                      ? (subSummary.done / subSummary.total) * 100
-                      : 0
-                  }%`,
+        <>
+          {/* Compact Top Header: Status dot + subtle tags | Hover actions + Subsystem arrow */}
+          <div className="mb-1.5 flex items-center justify-between gap-2">
+            <div className="flex min-w-0 items-center gap-1.5">
+              <button
+                type="button"
+                title={`当前：${statusInfo.label}（点击切换状态）`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  data.onCycleStatus?.(id);
                 }}
+                className="nodrag inline-flex items-center gap-1.5 rounded-md py-0.5 text-[11px] font-medium text-slate-500 transition hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
+              >
+                <span
+                  className={`h-1.5 w-1.5 shrink-0 rounded-full ${statusInfo.dotClass}`}
+                />
+                <span>{statusInfo.label}</span>
+              </button>
+
+              {isSubsystem && (
+                <span
+                  title="合并的子系统模块组"
+                  className="inline-flex items-center gap-1 rounded px-1 py-0.2 text-[10px] font-medium text-slate-400 dark:text-slate-500"
+                >
+                  <Layers className="h-2.5 w-2.5" />
+                  {subSummary?.total ?? 0}
+                </span>
+              )}
+
+              {isExperiment && (
+                <span
+                  title="实验分支"
+                  className="inline-flex items-center gap-0.5 rounded px-1 py-0.2 text-[10px] font-medium text-amber-600/80 dark:text-amber-400/80"
+                >
+                  <FlaskConical className="h-2.5 w-2.5" />
+                  实验
+                </span>
+              )}
+
+              {isArchived && (
+                <span className="inline-flex items-center gap-0.5 text-[10px] text-slate-400 dark:text-slate-500">
+                  <Archive className="h-2.5 w-2.5" />
+                  归档
+                </span>
+              )}
+            </div>
+
+            <div className="flex shrink-0 items-center gap-0.5">
+              {/* Hover quick actions */}
+              <div className="flex items-center gap-0.5 opacity-0 transition-opacity duration-150 group-hover:opacity-100">
+                {isSubsystem && (
+                  <button
+                    type="button"
+                    title="拆解还原模块组"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      data.onUngroupSubsystem?.(id);
+                    }}
+                    className="nodrag rounded-md p-1 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-white/10 dark:hover:text-slate-200"
+                  >
+                    <Ungroup className="h-3 w-3" />
+                  </button>
+                )}
+                {!isArchived && (
+                  <button
+                    type="button"
+                    title="复制节点（支持跨项目 Ctrl+V 粘贴）"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      data.onCopyNode?.(id);
+                    }}
+                    className="nodrag rounded-md p-1 text-slate-400 transition hover:bg-slate-100 hover:text-indigo-600 dark:hover:bg-white/10 dark:hover:text-indigo-300"
+                  >
+                    <Copy className="h-3 w-3" />
+                  </button>
+                )}
+                {!isArchived && (
+                  <button
+                    type="button"
+                    title="从这里拉出实验分支"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      data.onBranchExperiment?.(id);
+                    }}
+                    className="nodrag rounded-md p-1 text-slate-400 transition hover:bg-slate-100 hover:text-amber-600 dark:hover:bg-white/10 dark:hover:text-amber-300"
+                  >
+                    <FlaskConical className="h-3 w-3" />
+                  </button>
+                )}
+                <button
+                  type="button"
+                  title="删除节点"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    data.onDelete?.(id);
+                  }}
+                  className="nodrag rounded-md p-1 text-slate-400 transition hover:bg-rose-500/10 hover:text-rose-500 dark:text-slate-500 dark:hover:text-rose-400"
+                >
+                  <Trash2 className="h-3 w-3" />
+                </button>
+              </div>
+
+              {/* Minimal permanent top-right enter arrow for subsystems */}
+              {isSubsystem && (
+                <button
+                  type="button"
+                  title="进入子系统内部"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    data.onEnterSubsystem?.(id);
+                  }}
+                  className="nodrag rounded-md p-1 text-slate-400 opacity-50 transition hover:bg-slate-100 hover:text-indigo-600 group-hover:opacity-100 dark:hover:bg-white/10 dark:hover:text-indigo-300"
+                >
+                  <ArrowUpRight className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Title */}
+          {editing ? (
+            <input
+              ref={inputRef}
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              onBlur={commitRename}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") commitRename();
+                if (e.key === "Escape") {
+                  setDraft(data.label);
+                  setEditing(false);
+                }
+              }}
+              className="nodrag w-full rounded-md border border-indigo-500/60 bg-slate-50 px-2 py-1 text-[13px] font-semibold text-slate-900 outline-none dark:bg-[#0D1018] dark:text-slate-100"
+            />
+          ) : (
+            <div
+              onDoubleClick={() => setEditing(true)}
+              title="双击编辑名称，单击打开右侧详情"
+              className={`cursor-text text-[13px] font-semibold leading-snug ${
+                data.status === "done"
+                  ? "text-slate-400 line-through decoration-slate-300 dark:text-slate-400 dark:decoration-slate-600"
+                  : "text-slate-800 dark:text-slate-100"
+              }`}
+            >
+              {data.label}
+            </div>
+          )}
+
+          {/* Description (detail tier only) */}
+          {isDetail && data.description && (
+            <p className="mt-1.5 line-clamp-2 text-[11.5px] leading-relaxed text-slate-500 dark:text-slate-400">
+              {data.description}
+            </p>
+          )}
+
+          {/* Thin progress bar (detail tier only) */}
+          {isDetail && progressRatio !== null && (
+            <div className="mt-2.5 h-1 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+              <div
+                className={`h-full rounded-full transition-all duration-300 ${
+                  progressRatio >= 100
+                    ? "bg-emerald-500 dark:bg-emerald-400"
+                    : "bg-indigo-500/80 dark:bg-indigo-400/80"
+                }`}
+                style={{ width: `${progressRatio}%` }}
               />
             </div>
-            <span className="text-[10px] font-medium text-violet-700 dark:text-violet-200">
-              {subSummary.done}/{subSummary.total}
-            </span>
-          </div>
+          )}
 
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              data.onEnterSubsystem?.(id);
-            }}
-            className="nodrag flex w-full items-center justify-center gap-1.5 rounded-md bg-violet-600/90 px-2.5 py-1 text-[11px] font-medium text-white transition hover:bg-violet-500"
-          >
-            <FolderInput className="h-3 w-3" />
-            进入子系统内部
-          </button>
-        </div>
+          {/* Unified single-row metadata footer */}
+          {(hasMetaRow || (isDetail && isSubsystem)) && (
+            <div className="mt-2 flex items-center justify-between gap-2 text-[10.5px] font-medium text-slate-400 tabular-nums dark:text-slate-500">
+              <div className="flex flex-wrap items-center gap-2.5">
+                {isSubsystem && subSummary && (
+                  <span className="inline-flex items-center gap-1">
+                    <Layers className="h-3 w-3" />
+                    {subSummary.done}/{subSummary.total}
+                  </span>
+                )}
+                {totalTasks > 0 && (
+                  <span className="inline-flex items-center gap-1">
+                    <CheckSquare className="h-3 w-3" />
+                    {doneTasks}/{totalTasks}
+                  </span>
+                )}
+                {linkedCount > 0 && (
+                  <span className="inline-flex items-center gap-1">
+                    <Paperclip className="h-3 w-3" />
+                    {linkedCount}
+                  </span>
+                )}
+                {noteImageCount > 0 && (
+                  <span className="inline-flex items-center gap-1">
+                    <ImageIcon className="h-3 w-3" />
+                    {noteImageCount}
+                  </span>
+                )}
+              </div>
+
+              {isDetail && isSubsystem && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    data.onEnterSubsystem?.(id);
+                  }}
+                  className={`nodrag inline-flex shrink-0 items-center gap-0.5 rounded px-1 py-0.5 text-[10.5px] font-medium text-indigo-600 transition hover:bg-indigo-50 dark:text-indigo-300 dark:hover:bg-indigo-500/15 ${
+                    selected
+                      ? "opacity-100"
+                      : "opacity-0 group-hover:opacity-100"
+                  }`}
+                >
+                  进入
+                  <ArrowUpRight className="h-3 w-3" />
+                </button>
+              )}
+            </div>
+          )}
+        </>
       )}
 
-      {totalTasks > 0 && (
-        <div className="mt-2.5 flex items-center gap-2">
-          <CheckSquare className="h-3 w-3 shrink-0 text-slate-400" />
-          <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
-            <div
-              className="h-full rounded-full bg-emerald-500 transition-all duration-300 dark:bg-emerald-400"
-              style={{ width: `${(doneTasks / totalTasks) * 100}%` }}
-            />
-          </div>
-          <span className="text-[10px] font-medium text-slate-500 dark:text-slate-400">
-            {doneTasks}/{totalTasks}
-          </span>
-        </div>
-      )}
-
-      {linkedCount > 0 && (
-        <div className="mt-2 flex items-center gap-1 text-[10px] font-medium text-indigo-600 dark:text-indigo-300/90">
-          <Paperclip className="h-2.5 w-2.5 shrink-0" />
-          <span>已关联 {linkedCount} 个代码/文件</span>
-        </div>
-      )}
-
+      {/* Output Handle */}
       <Handle
         type="source"
         position={Position.Right}
-        className={`!h-3 !w-3 !border-2 !border-white dark:!border-[#0B0D12] transition-transform hover:scale-125 ${
-          isExperiment ? "!bg-amber-400" : "!bg-indigo-500 dark:!bg-indigo-400"
-        }`}
+        className={handleClass}
       />
     </div>
   );

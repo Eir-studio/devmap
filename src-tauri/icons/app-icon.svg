@@ -1,0 +1,180 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024" fill="none">
+  <defs>
+    <!-- Squircle background gradient -->
+    <linearGradient id="bgGrad" x1="120" y1="80" x2="904" y2="944" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#171E36" />
+      <stop offset="48%" stop-color="#0D111E" />
+      <stop offset="100%" stop-color="#090C14" />
+    </linearGradient>
+
+    <!-- Ambient indigo glow -->
+    <radialGradient id="indigoGlow" cx="512" cy="490" r="410" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#6366F1" stop-opacity="0.34" />
+      <stop offset="55%" stop-color="#4F46E5" stop-opacity="0.10" />
+      <stop offset="100%" stop-color="#0B0D12" stop-opacity="0" />
+    </radialGradient>
+
+    <!-- Secondary cyan glow top-right -->
+    <radialGradient id="cyanGlow" cx="755" cy="285" r="280" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.28" />
+      <stop offset="60%" stop-color="#38BDF8" stop-opacity="0.06" />
+      <stop offset="100%" stop-color="#38BDF8" stop-opacity="0" />
+    </radialGradient>
+
+    <!-- Secondary emerald glow bottom-left -->
+    <radialGradient id="emeraldGlow" cx="275" cy="705" r="240" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#10B981" stop-opacity="0.22" />
+      <stop offset="100%" stop-color="#10B981" stop-opacity="0" />
+    </radialGradient>
+
+    <!-- Subtle amber glow for experimental branch -->
+    <radialGradient id="amberGlow" cx="745" cy="690" r="210" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F59E0B" stop-opacity="0.22" />
+      <stop offset="100%" stop-color="#F59E0B" stop-opacity="0" />
+    </radialGradient>
+
+    <!-- Squircle glass rim -->
+    <linearGradient id="rimGrad" x1="80" y1="60" x2="944" y2="964" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.26" />
+      <stop offset="35%" stop-color="#818CF8" stop-opacity="0.22" />
+      <stop offset="70%" stop-color="#38BDF8" stop-opacity="0.16" />
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.08" />
+    </linearGradient>
+
+    <!-- Mainline flow path gradient -->
+    <linearGradient id="mainPathGrad" x1="275" y1="705" x2="755" y2="285" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#34D399" />
+      <stop offset="48%" stop-color="#818CF8" />
+      <stop offset="100%" stop-color="#38BDF8" />
+    </linearGradient>
+
+    <!-- Experimental branch gradient -->
+    <linearGradient id="expPathGrad" x1="512" y1="500" x2="745" y2="690" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#A78BFA" />
+      <stop offset="100%" stop-color="#FBBF24" />
+    </linearGradient>
+
+    <!-- Center compass ring gradient -->
+    <linearGradient id="compassRingGrad" x1="370" y1="360" x2="654" y2="640" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#A5B4FC" />
+      <stop offset="50%" stop-color="#6366F1" />
+      <stop offset="100%" stop-color="#38BDF8" />
+    </linearGradient>
+
+    <!-- Compass star north-east needle gradient -->
+    <linearGradient id="needleNorth" x1="512" y1="372" x2="512" y2="512" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#E0F2FE" />
+      <stop offset="55%" stop-color="#38BDF8" />
+      <stop offset="100%" stop-color="#6366F1" />
+    </linearGradient>
+
+    <!-- Compass star south-west needle gradient -->
+    <linearGradient id="needleSouth" x1="512" y1="512" x2="512" y2="635" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#818CF8" />
+      <stop offset="100%" stop-color="#312E81" />
+    </linearGradient>
+
+    <!-- Node fills -->
+    <linearGradient id="emeraldNode" x1="225" y1="655" x2="325" y2="755" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#34D399" />
+      <stop offset="100%" stop-color="#059669" />
+    </linearGradient>
+
+    <linearGradient id="skyNode" x1="705" y1="235" x2="805" y2="335" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#7DD3FC" />
+      <stop offset="100%" stop-color="#2563EB" />
+    </linearGradient>
+
+    <linearGradient id="amberNode" x1="695" y1="640" x2="795" y2="740" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FDE68A" />
+      <stop offset="100%" stop-color="#D97706" />
+    </linearGradient>
+
+    <!-- Clip to squircle -->
+    <clipPath id="squircleClip">
+      <rect x="44" y="44" width="936" height="936" rx="224" ry="224" />
+    </clipPath>
+  </defs>
+
+  <!-- Main squircle body -->
+  <g clip-path="url(#squircleClip)">
+    <rect x="44" y="44" width="936" height="936" fill="url(#bgGrad)" />
+
+    <!-- Ambient glows -->
+    <rect x="44" y="44" width="936" height="936" fill="url(#indigoGlow)" />
+    <rect x="44" y="44" width="936" height="936" fill="url(#cyanGlow)" />
+    <rect x="44" y="44" width="936" height="936" fill="url(#emeraldGlow)" />
+    <rect x="44" y="44" width="936" height="936" fill="url(#amberGlow)" />
+
+    <!-- Subtle blueprint dot grid -->
+    <g fill="#94A3B8" opacity="0.16">
+      <circle cx="176" cy="176" r="5" /><circle cx="288" cy="176" r="5" /><circle cx="400" cy="176" r="5" /><circle cx="512" cy="176" r="5" /><circle cx="624" cy="176" r="5" /><circle cx="736" cy="176" r="5" /><circle cx="848" cy="176" r="5" />
+      <circle cx="176" cy="288" r="5" /><circle cx="288" cy="288" r="5" /><circle cx="400" cy="288" r="5" /><circle cx="512" cy="288" r="5" /><circle cx="624" cy="288" r="5" /><circle cx="736" cy="288" r="5" /><circle cx="848" cy="288" r="5" />
+      <circle cx="176" cy="400" r="5" /><circle cx="288" cy="400" r="5" /><circle cx="400" cy="400" r="5" /><circle cx="512" cy="400" r="5" /><circle cx="624" cy="400" r="5" /><circle cx="736" cy="400" r="5" /><circle cx="848" cy="400" r="5" />
+      <circle cx="176" cy="512" r="5" /><circle cx="288" cy="512" r="5" /><circle cx="400" cy="512" r="5" /><circle cx="512" cy="512" r="5" /><circle cx="624" cy="512" r="5" /><circle cx="736" cy="512" r="5" /><circle cx="848" cy="512" r="5" />
+      <circle cx="176" cy="624" r="5" /><circle cx="288" cy="624" r="5" /><circle cx="400" cy="624" r="5" /><circle cx="512" cy="624" r="5" /><circle cx="624" cy="624" r="5" /><circle cx="736" cy="624" r="5" /><circle cx="848" cy="624" r="5" />
+      <circle cx="176" cy="736" r="5" /><circle cx="288" cy="736" r="5" /><circle cx="400" cy="736" r="5" /><circle cx="512" cy="736" r="5" /><circle cx="624" cy="736" r="5" /><circle cx="736" cy="736" r="5" /><circle cx="848" cy="736" r="5" />
+      <circle cx="176" cy="848" r="5" /><circle cx="288" cy="848" r="5" /><circle cx="400" cy="848" r="5" /><circle cx="512" cy="848" r="5" /><circle cx="624" cy="848" r="5" /><circle cx="736" cy="848" r="5" /><circle cx="848" cy="848" r="5" />
+    </g>
+
+    <!-- Subtle radar/compass coordinate ring -->
+    <circle cx="512" cy="500" r="306" stroke="#6366F1" stroke-opacity="0.16" stroke-width="5" stroke-dasharray="14 20" />
+
+    <!-- Mainline blueprint path: soft outer glow stroke + crisp core stroke -->
+    <path d="M 275 705 C 330 570, 415 545, 512 500 C 610 455, 670 390, 755 285"
+          stroke="url(#mainPathGrad)" stroke-width="64" stroke-linecap="round" opacity="0.18" />
+    <path d="M 275 705 C 330 570, 415 545, 512 500 C 610 455, 670 390, 755 285"
+          stroke="url(#mainPathGrad)" stroke-width="34" stroke-linecap="round" />
+
+    <!-- Dashed experimental branch path (DevMap's signature sandbox branch) -->
+    <path d="M 615 588 C 655 622, 690 652, 748 700"
+          stroke="url(#expPathGrad)" stroke-width="22" stroke-linecap="round" stroke-dasharray="22 20" />
+
+    <!-- Origin Node (Bottom-Left, Completed Milestone) -->
+    <circle cx="275" cy="705" r="78" fill="#0D111E" stroke="#34D399" stroke-width="14" />
+    <circle cx="275" cy="705" r="46" fill="url(#emeraldNode)" />
+    <circle cx="275" cy="705" r="18" fill="#ECFDF5" />
+
+    <!-- Target Node (Top-Right, Active / Next Horizon) -->
+    <circle cx="755" cy="285" r="82" fill="#0D111E" stroke="#38BDF8" stroke-width="14" />
+    <circle cx="755" cy="285" r="48" fill="url(#skyNode)" />
+    <circle cx="755" cy="285" r="19" fill="#F0F9FF" />
+
+    <!-- Experimental Branch Node (Bottom-Right, Sandbox Spark) -->
+    <g transform="translate(768 716)">
+      <circle cx="0" cy="0" r="60" fill="#0D111E" stroke="#FBBF24" stroke-width="11" stroke-dasharray="20 13" />
+      <path d="M 0 -34 L 11 -11 L 34 0 L 11 11 L 0 34 L -11 11 L -34 0 L -11 -11 Z" fill="url(#amberNode)" />
+    </g>
+
+    <!-- Central Navigator Compass Hub -->
+    <g transform="translate(512 500)">
+      <!-- Outer halo ring -->
+      <circle cx="0" cy="0" r="168" fill="#0B0F1C" stroke="url(#compassRingGrad)" stroke-width="20" />
+      <!-- Inner subtle ring -->
+      <circle cx="0" cy="0" r="134" fill="#11172B" stroke="#818CF8" stroke-opacity="0.35" stroke-width="4" />
+
+      <!-- Cardinal tick marks -->
+      <line x1="0" y1="-130" x2="0" y2="-110" stroke="#94A3B8" stroke-width="8" stroke-linecap="round" opacity="0.65" />
+      <line x1="0" y1="110" x2="0" y2="130" stroke="#94A3B8" stroke-width="8" stroke-linecap="round" opacity="0.65" />
+      <line x1="-130" y1="0" x2="-110" y2="0" stroke="#94A3B8" stroke-width="8" stroke-linecap="round" opacity="0.65" />
+      <line x1="110" y1="0" x2="130" y2="0" stroke="#94A3B8" stroke-width="8" stroke-linecap="round" opacity="0.65" />
+
+      <!-- Tilted 45-deg Compass Needle pointing toward Target Node (NE) -->
+      <g transform="rotate(42)">
+        <!-- North-East bright half -->
+        <polygon points="0,-122 36,0 0,0" fill="#F0F9FF" />
+        <polygon points="0,-122 -36,0 0,0" fill="url(#needleNorth)" />
+        <!-- South-West deep indigo half -->
+        <polygon points="0,122 36,0 0,0" fill="#6366F1" />
+        <polygon points="0,122 -36,0 0,0" fill="url(#needleSouth)" />
+      </g>
+
+      <!-- Center pivot jewel -->
+      <circle cx="0" cy="0" r="24" fill="#0B0F1C" stroke="#E0F2FE" stroke-width="10" />
+      <circle cx="0" cy="0" r="8" fill="#38BDF8" />
+    </g>
+  </g>
+
+  <!-- Crisp outer squircle glass rim -->
+  <rect x="48" y="48" width="928" height="928" rx="220" ry="220" stroke="url(#rimGrad)" stroke-width="10" />
+</svg>
